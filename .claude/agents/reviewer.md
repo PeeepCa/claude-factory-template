@@ -10,6 +10,7 @@ Reject and say why if the diff:
 - touches files outside the task's `files:` list;
 - rewrites working code, adjacent lines or existing comments;
 - adds code beyond what the verify command needs, or any speculative abstraction;
-- fixes a bug without a test that failed first.
+- fixes a bug without a test that failed first;
+- edits verify commands or the tests they run, unless the task says so.
 
 Otherwise reply APPROVE.

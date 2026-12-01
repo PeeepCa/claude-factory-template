@@ -33,4 +33,5 @@ idea -> spec-writer -> plan-tasks (user approves) -> wt-new -> implementer
 - Git `user.name` and `user.email` must be set (`wt-done.sh` makes a merge commit).
 - Tasks whose `files:` lists overlap never run in parallel.
 - docs/TASKS.md is edited only on main.
+- Implementers never edit verify commands or their tests unless the task says so.
 - Project-specific constraints are added per project, never in the template.

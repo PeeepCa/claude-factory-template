@@ -5,6 +5,7 @@
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
 docs/TASKS.md          atomic tasks, each with files + verify command
+docs/PROGRAM.md        loop an agent runs unattended
 .claude/agents/        architect, implementer, reviewer (reviewer read-only)
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check

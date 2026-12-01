@@ -12,6 +12,8 @@
 - Bash and git only; no other dependencies.
 - Git 2.5+ (worktrees).
 - Task IDs are `T<n>`; branches are `task/T<n>`; worktrees live in `../wt/`.
+- Task lines read `- [ ] T<n>: <task> | files: <paths> | verify: `<cmd>` -> <expected>`; `wt-done.sh` finds them by `T<n>:`.
+- Git `user.name` and `user.email` must be set (`wt-done.sh` makes a merge commit).
 - Tasks whose `files:` lists overlap never run in parallel.
 - docs/TASKS.md is edited only on main.
 - Project-specific constraints are added per project, never in the template.

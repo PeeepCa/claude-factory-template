@@ -1,0 +1,17 @@
+# Agent Directives
+
+- Read docs/ARCHITECTURE.md and docs/TASKS.md before any change. Work on one task at a time, in order.
+- For any non-trivial change, state the plan in 2-3 bullets with files affected. Wait for approval if anything is ambiguous.
+- Surgical edits only. Never rewrite working code, adjacent lines, or existing comments.
+- Implement the absolute minimum code to satisfy the current task.
+- No speculative abstractions or defensive helper functions.
+- Always create or run a failing test before applying a bug fix. Never guess fixes.
+- A task is done only when its verify command passes. Then tick it in docs/TASKS.md.
+
+## Project Constraints
+- Bash and git only; no other dependencies.
+- Git 2.5+ (worktrees).
+- Task IDs are `T<n>`; branches are `task/T<n>`; worktrees live in `../wt/`.
+- Tasks whose `files:` lists overlap never run in parallel.
+- docs/TASKS.md is edited only on main.
+- Project-specific constraints are added per project, never in the template.

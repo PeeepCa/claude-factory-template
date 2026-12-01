@@ -1,0 +1,8 @@
+# Tasks
+
+- [ ] T1: scripts/check.sh fails if docs/ARCHITECTURE.md has 250+ words or a TASKS.md task lacks `files:` or `verify:` | files: scripts/check.sh | verify: `bash scripts/check.sh` -> exit 0
+- [ ] T2: scripts/test-wt.sh harness (temp git repo) plus scripts/wt-new.sh creating `../wt/<id>` on branch `task/<id>` from main, refusing a dirty main | files: scripts/wt-new.sh, scripts/test-wt.sh | verify: `bash scripts/test-wt.sh new` -> prints PASS, exit 0
+- [ ] T3: scripts/wt-done.sh runs the task's verify command in the worktree, merges only on pass, removes worktree and branch | files: scripts/wt-done.sh, scripts/test-wt.sh | verify: `bash scripts/test-wt.sh done` -> prints PASS, exit 0
+- [ ] T4: agents architect, implementer, reviewer; reviewer has no Edit/Write tools | files: .claude/agents/architect.md, .claude/agents/implementer.md, .claude/agents/reviewer.md | verify: `test -f .claude/agents/architect.md && test -f .claude/agents/implementer.md && ! grep -qE '^tools:.*(Edit|Write)' .claude/agents/reviewer.md` -> exit 0
+- [ ] T5: skills spec-writer, plan-tasks (emits `files:` per task), bugfix-repro (failing test first) | files: .claude/skills/spec-writer/SKILL.md, .claude/skills/plan-tasks/SKILL.md, .claude/skills/bugfix-repro/SKILL.md | verify: `for s in spec-writer plan-tasks bugfix-repro; do grep -q "^name: $s" .claude/skills/$s/SKILL.md || exit 1; done` -> exit 0
+- [ ] T6: pilot one small task in homing_on_jammers through wt-new, implementer, reviewer, wt-done | files: none in template | verify: `git -C ../homing_on_jammers log main --oneline | grep -c 'T-pilot'` -> 1

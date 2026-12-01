@@ -10,6 +10,7 @@ docs/TASKS.md          atomic tasks, each with files + verify command
 scripts/check.sh       template self-check
 scripts/wt-new.sh      create worktree + branch for a task
 scripts/wt-done.sh     verify, merge, remove worktree
+scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the worktree scripts
 ```
 

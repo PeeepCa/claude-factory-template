@@ -32,6 +32,14 @@ done)
   [ ! -d "$tmp/wt/T1" ] || fail "worktree kept"
   git rev-parse --verify -q task/T1 >/dev/null && fail "branch kept"
   ;;
+drop)
+  bash "$SRC/scripts/wt-new.sh" T1
+  git -C "$tmp/wt/T1" commit -q --allow-empty -m wip
+  touch "$tmp/wt/T1/uncommitted"
+  bash "$SRC/scripts/wt-drop.sh" T1
+  [ ! -d "$tmp/wt/T1" ] || fail "worktree kept"
+  git rev-parse --verify -q task/T1 >/dev/null && fail "branch kept"
+  ;;
 *) fail "unknown mode $mode" ;;
 esac
 echo PASS

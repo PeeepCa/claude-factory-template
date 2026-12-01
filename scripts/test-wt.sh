@@ -8,6 +8,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 git init -q -b main "$tmp/repo"
 cd "$tmp/repo"
 mkdir docs
+cp "$SRC/.gitignore" .
 printf -- '- [ ] T1: x | files: done.txt | verify: `test -f done.txt` -> exit 0\n' > docs/TASKS.md
 git add -A
 git commit -q -m init
@@ -39,6 +40,19 @@ drop)
   bash "$SRC/scripts/wt-drop.sh" T1
   [ ! -d "$tmp/wt/T1" ] || fail "worktree kept"
   git rev-parse --verify -q task/T1 >/dev/null && fail "branch kept"
+  ;;
+log)
+  bash "$SRC/scripts/wt-new.sh" T1
+  bash "$SRC/scripts/wt-done.sh" T1 2>/dev/null && fail "merged on failing verify"
+  grep -q "$(printf '\tT1\tfail')" attempts.tsv || fail "no fail line"
+  touch "$tmp/wt/T1/done.txt"
+  git -C "$tmp/wt/T1" add -A
+  git -C "$tmp/wt/T1" commit -q -m T1
+  bash "$SRC/scripts/wt-done.sh" T1
+  grep -q "$(printf '\tT1\tpass')" attempts.tsv || fail "no pass line"
+  bash "$SRC/scripts/wt-new.sh" T2
+  bash "$SRC/scripts/wt-drop.sh" T2
+  grep -q "$(printf '\tT2\tdrop')" attempts.tsv || fail "no drop line"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

@@ -12,5 +12,6 @@ Reject and say why if the diff:
 - adds code beyond what the verify command needs, or any speculative abstraction;
 - fixes a bug without a test that failed first;
 - edits verify commands or the tests they run, unless the task says so.
+- adds secrets (keys, tokens, passwords) or unsafe shell commands (`rm -rf` on variables, `curl | sh`, `eval` of input).
 
 Otherwise reply APPROVE.

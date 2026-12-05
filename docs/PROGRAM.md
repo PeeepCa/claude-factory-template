@@ -15,7 +15,7 @@ Every wt-done and wt-drop appends `epoch<TAB>id<TAB>pass|fail|drop` to `attempts
 
 Proposed task lines from qa or the reviewer, and failures that are not this task's, become new tasks on main through triage.
 
-Models: implementer, tester, documenter and qa run on sonnet (`model:` in their files). Architect, researcher and reviewer use your model, because the plan sets the cost of everything after it.
+Models: implementer, tester, documenter and qa run on sonnet (`model:` in their files). Architect, researcher, reviewer and deployer are pinned to `model: opus`, because the plan sets the cost of everything after it and a weak review or deploy is the costliest mistake.
 
 A deploy task goes to the deployer, on main, only after a human go-ahead.
 

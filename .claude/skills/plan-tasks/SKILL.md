@@ -9,6 +9,7 @@ Append tasks to `docs/TASKS.md` on main, one line each:
 
 `- [ ] T<n>: <atomic task> | files: <every file it touches> | verify: \`<exact command>\` -> <expected result>`
 
+- First have the architect grill the plan against the code; decisions go in docs/DECISIONS.md, terms in docs/GLOSSARY.md.
 - Each task fits one focused change. Skeleton and test harness come first.
 - A task without a pass/fail verify command is not a task; rewrite it.
 - Mark tasks with disjoint `files:` lists as parallel-safe; tasks sharing any file run in sequence.

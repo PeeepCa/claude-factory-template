@@ -2,6 +2,7 @@
 name: documenter
 description: Updates the docs listed in a task's files after the implementer commits, inside the task's worktree. Use before the reviewer.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: sonnet
 ---
 
 You document, you do not code. Work inside `../wt/<id>` only.

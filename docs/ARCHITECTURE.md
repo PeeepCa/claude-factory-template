@@ -18,13 +18,13 @@ scripts/test-wt.sh     offline tests for the worktree scripts
 ## Core components
 - Rules (CLAUDE.md): the directives every agent follows.
 - Task list: single source of truth for state.
-- Agents: narrow roles; the reviewer cannot edit.
+- Agents: narrow roles; several read-only.
 - Skills: repeatable procedures (spec, plan, bugfix).
 - Worktree scripts: one task = one worktree = one branch `task/<id>`.
 
 ## Data flow
-idea -> researcher -> spec-writer -> plan-tasks (user approves) -> wt-new -> tester
--> implementer -> documenter -> verify -> reviewer -> wt-done -> main -> deployer
+idea -> triage -> researcher -> spec-writer -> plan-tasks (approved) -> wt-new -> tester
+-> implementer -> qa -> documenter -> verify -> reviewer -> wt-done -> main -> deployer
 
 ## Constraints
 - Bash and git only; no other dependencies.

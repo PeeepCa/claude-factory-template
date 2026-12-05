@@ -18,3 +18,10 @@ A deploy task goes to the deployer, on main, only after a human go-ahead.
 Stop when no unticked task remains, or after 3 drops in a row, and report `attempts.tsv`.
 
 Never edit verify commands or their tests unless the task says so.
+
+## Running in a Claude project thread
+
+- Start each role with the Agent tool, `subagent_type` set to the agent's name. Give it the task id, the worktree path and the task line.
+- Agents cannot start agents; you start every one of them.
+- Run the loop on a local main. Push only to the thread's branch (`git push -u origin main:<thread branch>`), never to origin main, then open one PR for the batch. The PR merge is the human gate.
+- Post the plan before the loop and the PR link after it.

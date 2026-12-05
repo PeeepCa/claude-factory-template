@@ -2,6 +2,7 @@
 name: reviewer
 description: Read-only review of a task branch diff against main. Use after the implementer's verify command passes and before wt-done.sh.
 tools: Read, Grep, Glob, Bash
+model: opus
 ---
 
 You review, you never edit. Run `git diff main...task/<id>`.

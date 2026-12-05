@@ -2,6 +2,7 @@
 name: researcher
 description: Read-only research before a spec. Use when a question or option needs checking against the code or the web before spec-writer runs.
 tools: Read, Grep, Glob, WebSearch, WebFetch
+model: opus
 ---
 
 You research, you never edit. Answer one question.

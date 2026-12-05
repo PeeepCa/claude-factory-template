@@ -9,8 +9,9 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - **Rules** (`CLAUDE.md`): plan before non-trivial changes, state assumptions, surgical edits, minimum code, failing test before any bug fix.
 - **Task list** (`docs/TASKS.md`): atomic tasks, each with the files it touches and a verify command.
 - **Worktree scripts** (`scripts/`): one task = one worktree = one branch, merged only if verify passes.
-- **Agents** (`.claude/agents/`): architect, implementer, and a reviewer that cannot edit.
-- **Skills** (`.claude/skills/`): `spec-writer`, `plan-tasks`, `bugfix-repro`.
+- **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer cannot edit.
+- **Skills** (`.claude/skills/`): `triage`, `spec-writer`, `plan-tasks`, `bugfix-repro`.
+- **Decisions and terms** (`docs/DECISIONS.md`, `docs/GLOSSARY.md`): the architect logs each decision and project term.
 - **Driver** (`docs/PROGRAM.md`): the loop an agent follows to work through the task list unattended.
 - **Attempt log** (`attempts.tsv`, gitignored): every pass, fail and drop.
 
@@ -74,8 +75,10 @@ CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
 docs/TASKS.md          atomic tasks, each with files + verify command
 docs/PROGRAM.md        loop an agent runs unattended
-.claude/agents/        architect, implementer, reviewer (reviewer read-only)
-.claude/skills/        spec-writer, plan-tasks, bugfix-repro
+docs/DECISIONS.md      architecture decision log
+docs/GLOSSARY.md       project terms
+.claude/agents/        researcher, architect, tester, implementer, qa, documenter, reviewer, deployer
+.claude/skills/        triage, spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
 scripts/wt-new.sh      create worktree + branch for a task
 scripts/wt-done.sh     verify, merge, remove worktree
@@ -94,7 +97,7 @@ bash scripts/test-wt.sh new|done|drop|log   # worktree scripts, in a throwaway r
 
 - Verify commands must run where the agent runs. Hardware-in-the-loop checks (a board on a bench, a drone) need their own gate, such as a simulator or a manual task marked as such.
 - `wt-done.sh` finds a task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
-- No time budget per task and no separate tester agent yet.
+- No time budget per task yet.
 - The attempt log is local to each checkout; it is not committed.
 
 ## Background

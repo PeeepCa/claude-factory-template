@@ -8,6 +8,7 @@
 - No speculative abstractions or defensive helper functions.
 - Always create or run a failing test before applying a bug fix. Never guess fixes.
 - A task is done only when its verify command passes. Then tick it in docs/TASKS.md.
+- To work through the task list, follow docs/PROGRAM.md. It starts the agents in .claude/agents/; this file asks you to use them.
 
 ## Project Constraints
 - Bash and git only; no other dependencies.

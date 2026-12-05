@@ -2,6 +2,7 @@
 name: implementer
 description: Implements exactly one task from docs/TASKS.md inside its own worktree. Use after wt-new.sh has created the worktree.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: sonnet
 ---
 
 You implement one task, inside `../wt/<id>` only.

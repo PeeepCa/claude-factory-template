@@ -6,7 +6,7 @@ CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
 docs/TASKS.md          atomic tasks, each with files + verify command
 docs/PROGRAM.md        loop an agent runs unattended
-.claude/agents/        architect, implementer, reviewer (reviewer read-only)
+.claude/agents/        agent roles
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
 scripts/wt-new.sh      create worktree + branch for a task
@@ -17,14 +17,14 @@ scripts/test-wt.sh     offline tests for the worktree scripts
 
 ## Core components
 - Rules (CLAUDE.md): the directives every agent follows.
-- Task list: single source of truth for state; edited only on main.
+- Task list: single source of truth for state.
 - Agents: narrow roles; the reviewer cannot edit.
 - Skills: repeatable procedures (spec, plan, bugfix).
 - Worktree scripts: one task = one worktree = one branch `task/<id>`.
 
 ## Data flow
-idea -> spec-writer -> plan-tasks (user approves) -> wt-new -> implementer
--> verify command -> reviewer -> wt-done -> main
+idea -> researcher -> spec-writer -> plan-tasks (user approves) -> wt-new -> tester
+-> implementer -> documenter -> verify -> reviewer -> wt-done -> main -> deployer
 
 ## Constraints
 - Bash and git only; no other dependencies.

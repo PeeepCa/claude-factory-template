@@ -54,6 +54,29 @@ log)
   bash "$SRC/scripts/wt-drop.sh" T2
   grep -q "$(printf '\tT2\tdrop')" attempts.tsv || fail "no drop line"
   ;;
+product)
+  mkdir "$tmp/bin" "$tmp/remote"
+  cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: template generate is refused, a plain create makes a bare repo
+case "$*" in
+  "api repos/PeeepCa/demo") [ -d "$FACTORY_REMOTE_BASE/demo.git" ] ;;
+  *generate*) exit 1 ;;
+  "api -X POST user/repos"*) git init -q --bare -b main "$FACTORY_REMOTE_BASE/demo.git" ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$tmp/bin/gh"
+  export FACTORY_REMOTE_BASE="$tmp/remote" PATH="$tmp/bin:$PATH"
+  bash "$SRC/scripts/new-product.sh" demo "$tmp/demo"
+  for f in scripts/wt-new.sh .claude/agents/implementer.md docs/PROGRAM.md .factory/TEMPLATE .gitignore; do
+    [ -f "$tmp/demo/$f" ] || fail "missing $f"
+  done
+  git -C "$tmp/remote/demo.git" rev-parse -q --verify main >/dev/null || fail "not pushed"
+  rm -rf "$tmp/demo"
+  bash "$SRC/scripts/new-product.sh" demo "$tmp/demo" || fail "rerun failed"
+  [ "$(git -C "$tmp/remote/demo.git" rev-list --count main)" = 1 ] || fail "rerun committed again"
+  ;;
 *) fail "unknown mode $mode" ;;
 esac
 echo PASS

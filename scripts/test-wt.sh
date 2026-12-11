@@ -77,6 +77,28 @@ EOF
   bash "$SRC/scripts/new-product.sh" demo "$tmp/demo" || fail "rerun failed"
   [ "$(git -C "$tmp/remote/demo.git" rev-list --count main)" = 1 ] || fail "rerun committed again"
   ;;
+sync)
+  git init -q -b main "$tmp/tpl"
+  cp -R "$SRC/scripts" "$SRC/.claude" "$tmp/tpl/"
+  mkdir "$tmp/tpl/docs"
+  cp "$SRC/docs/PROGRAM.md" "$tmp/tpl/docs/"
+  git -C "$tmp/tpl" add -A
+  git -C "$tmp/tpl" commit -q -m tpl
+  git clone -q "$tmp/tpl" "$tmp/prod"
+  cd "$tmp/prod"
+  export FACTORY_TEMPLATE_URL="file://$tmp/tpl"
+  bash "$SRC/scripts/sync-template.sh" | grep -q "up to date" || fail "diff on identical"
+  [ -z "$(git branch --list 'template-sync/*')" ] || fail "branch left when up to date"
+  echo extra >> "$tmp/tpl/docs/PROGRAM.md"
+  git -C "$tmp/tpl" commit -q -am change
+  echo mine > mine.txt
+  git add mine.txt
+  git commit -q -m mine
+  bash "$SRC/scripts/sync-template.sh"
+  git branch --show-current | grep -q '^template-sync/' || fail "no sync branch"
+  tail -1 docs/PROGRAM.md | grep -q extra || fail "change not synced"
+  [ -f mine.txt ] || fail "product file lost"
+  ;;
 *) fail "unknown mode $mode" ;;
 esac
 echo PASS

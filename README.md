@@ -20,12 +20,15 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - bash and git 2.5 or newer
 - git `user.name` and `user.email` set (`wt-done.sh` makes a merge commit)
 - Claude Code
+- `gh` (GitHub CLI), only for `scripts/new-product.sh`
 
 ## How to use
 
 ### 1. Start a project
 
-On GitHub press **Use this template**, then clone your new repo. The template must be marked as a template repository in its settings for that button to appear.
+The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. The skill then writes the three anchor files and deletes `.factory/TEMPLATE`. That marker means "still the template, not scaffolded yet".
+
+By hand: on GitHub press **Use this template**, then clone your new repo. The template must be marked as a template repository in its settings for that button to appear.
 
 `docs/ARCHITECTURE.md` and `docs/TASKS.md` describe the template itself. Replace them with your project's:
 
@@ -68,6 +71,12 @@ Then tick the task (`- [x]`) in `docs/TASKS.md` on `main` and commit. Only `main
 
 Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, then the smallest fix.
 
+### 5. Keep products up to date with the template
+
+A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging.
+
+`.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
+
 ## Layout
 
 ```
@@ -83,14 +92,18 @@ scripts/check.sh       template self-check
 scripts/wt-new.sh      create worktree + branch for a task
 scripts/wt-done.sh     verify, merge, remove worktree
 scripts/wt-drop.sh     discard a failed task worktree
-scripts/test-wt.sh     offline tests for the worktree scripts
+scripts/test-wt.sh     offline tests for the scripts
+scripts/new-product.sh create a product repo from the template
+scripts/sync-template.sh  pull template updates into a product
+.factory/TEMPLATE      marker: still the template; new-project deletes it
+.github/workflows/     template-sync: weekly sync PR in products
 ```
 
 ## Checking the template itself
 
 ```
 bash scripts/check.sh                       # architecture under 250 words, every task has files: and verify:
-bash scripts/test-wt.sh new|done|drop|log   # worktree scripts, in a throwaway repo
+bash scripts/test-wt.sh new|done|drop|log|product|sync   # scripts, in throwaway repos
 ```
 
 ## Limits

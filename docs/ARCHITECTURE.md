@@ -4,22 +4,23 @@
 ```
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
-docs/TASKS.md          atomic tasks, each with files + verify command
+docs/TASKS.md          atomic tasks with files + verify
 docs/PROGRAM.md        loop an agent runs unattended
 .claude/agents/        agent roles
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
-scripts/wt-new.sh      create worktree + branch for a task
-scripts/wt-done.sh     verify, merge, remove worktree
-scripts/wt-drop.sh     discard a failed task worktree
-scripts/test-wt.sh     offline tests for the worktree scripts
+scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
+scripts/test-wt.sh     offline script tests
+scripts/new-product.sh create a product repo from the template
+scripts/sync-template.sh  pull template updates into a product
+.factory/TEMPLATE      marker; new-project deletes it in products
 ```
 
 ## Core components
-- Rules (CLAUDE.md): the directives every agent follows.
-- Task list: single source of truth for state.
+- Rules (CLAUDE.md): directives for every agent.
+- Task list: the source of truth.
 - Agents: narrow roles; several read-only.
-- Skills: repeatable procedures (spec, plan, bugfix).
+- Skills: repeatable procedures.
 - Worktree scripts: one task = one worktree = one branch `task/<id>`.
 
 ## Data flow

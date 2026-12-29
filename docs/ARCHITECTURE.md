@@ -14,7 +14,7 @@ scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
 scripts/test-wt.sh     offline script tests
 scripts/new-product.sh create a product repo
 scripts/sync-template.sh  pull template updates into a product
-.factory/TEMPLATE      marker; new-project deletes it in products
+.factory/              marker, account skills; new-project deletes it
 ```
 
 ## Core components

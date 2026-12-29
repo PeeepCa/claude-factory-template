@@ -44,4 +44,23 @@ accepts "$(cat "$SRC/docs/TASKS.md")"
 line=$(grep -m1 -F -- '- [ ] T<n>:' "$SRC/.claude/skills/plan-tasks/SKILL.md") || fail "no format line in plan-tasks"
 line=$(printf '%s\n' "$line" | sed 's/.*\(- \[ \] T<n>:\)/\1/; s/T<n>/T1/; s/[ `]*$//')
 accepts "$line"
+
+# an id names one task, across TASKS.md and TASKS-DONE.md
+open='- [ ] T1: x, after T10 | files: a | verify: `true` -> exit 0'
+ticked() { printf -- '- [x] %s: x | files: a | verify: `true` -> exit 0\n' "$@"; }
+# twice <id> <TASKS.md> [TASKS-DONE.md]
+twice() {
+  rm -f docs/TASKS-DONE.md
+  [ $# -lt 3 ] || printf '%s\n' "$3" > docs/TASKS-DONE.md
+  rc=0
+  check "$2" || rc=$?
+  [ "$rc" = 1 ] || fail "duplicate $1: exit $rc"
+  grep -qw "$1" "$tmp/err" || fail "duplicate id $1 not on stderr"
+}
+ticked T10 T11 > docs/TASKS-DONE.md
+accepts "$open"
+twice T1 "$open"$'\n'"$open"
+twice T1 "$open"$'\n'"$(ticked T1)"
+twice T1 "$open" "$(ticked T1)"
+twice T7 "$open" "$(ticked T7 T7)"
 echo PASS

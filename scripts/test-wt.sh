@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour'
+  modes='new done drop log foreign sync gate scope moved neighbour tick'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -333,6 +333,72 @@ neighbour)
   [ -f done.txt ] || fail "not merged"
   [ -d "$tmp/wt/other/T1" ] || fail "other's worktree removed"
   [ "$(git -C "$tmp/other" rev-parse main)" = "$before" ] || fail "other's main changed"
+  ;;
+tick)
+  t1=$(cat docs/TASKS.md)
+  t10='- [ ] T10: x | files: ten.txt | verify: `true` -> exit 0'
+  t11='- [ ] T11: x | files: b | verify: `true` -> exit 0'
+  hand='- [x] T20: by hand | files: c | verify: `true` -> exit 0'
+  printf '%s\n' '# Tasks' '' 'some prose' "$t1" "$hand" '## Later' "$t10" "$t11" > docs/TASKS.md
+  git add -A
+  git commit -q -m tasks
+  cp docs/TASKS.md "$tmp/before"
+  printf '0\tT10\tfail\n0\tT11\tdrop\n' > attempts.tsv
+  # one failed run and one drop before T1 succeeds
+  bash "$SRC/scripts/wt-new.sh" T1
+  refuse T1 "failing verify"
+  cmp -s docs/TASKS.md "$tmp/before" || fail "refused run changed TASKS.md"
+  bash "$SRC/scripts/wt-drop.sh" T1
+  # merged <id> <attempts>: one merge commit that already holds the tick
+  merged() {
+    bash "$SRC/scripts/wt-done.sh" "$1" || fail "$1 not merged"
+    [ "$(git log -1 --format=%s)" = "$1" ] || fail "$1: last commit is not the merge"
+    [ "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 3 ] || fail "$1: not two parents"
+    [ -z "$(git status --porcelain)" ] || fail "$1: main not clean"
+    git log -1 --format=%b | grep -qx "Earlier-Attempts: $2" || fail "$1: expected Earlier-Attempts: $2"
+  }
+  # archived <line>: in TASKS-DONE.md exactly once, as committed
+  archived() { [ "$(git show HEAD:docs/TASKS-DONE.md | grep -cxF -- "$1")" = 1 ] || fail "not archived once: $1"; }
+  bash "$SRC/scripts/wt-new.sh" T1
+  touch "$tmp/wt/repo/T1/done.txt"
+  ci T1
+  merged T1 2
+  [ "$(git show HEAD:docs/TASKS.md)" = "$(printf '%s\n' '# Tasks' '' 'some prose' '## Later' "$t10" "$t11")" ] || fail "wrong TASKS.md after T1"
+  archived "${t1/\[ \]/[x]}"
+  archived "$hand"
+  # an archive with other content is appended to
+  { echo '# Done'; cat docs/TASKS-DONE.md; } > "$tmp/done"
+  cp "$tmp/done" docs/TASKS-DONE.md
+  git commit -q -am heading
+  bash "$SRC/scripts/wt-new.sh" T10
+  touch "$tmp/wt/repo/T10/ten.txt"
+  ci T10
+  merged T10 1
+  [ "$(git show HEAD:docs/TASKS-DONE.md)" = "$(cat "$tmp/done"; printf '%s\n' "${t10/\[ \]/[x]}")" ] || fail "archive not appended to"
+  [ "$(git show HEAD:docs/TASKS.md)" = "$(printf '%s\n' '# Tasks' '' 'some prose' '## Later' "$t11")" ] || fail "wrong TASKS.md after T10"
+  # not_open <id> <case>: refused, main and both files unchanged
+  not_open() {
+    local main
+    main=$(git rev-parse main)
+    bash "$SRC/scripts/wt-done.sh" "$1" && fail "$2: accepted"
+    [ "$(git rev-parse main)" = "$main" ] || fail "$2: main changed"
+    [ -z "$(git status --porcelain)" ] || fail "$2: main not clean"
+  }
+  bash "$SRC/scripts/wt-new.sh" T1
+  not_open T1 "merged id"
+  bash "$SRC/scripts/wt-drop.sh" T1
+  # an archived id used again
+  task T1 again.txt 'true'
+  touch "$tmp/wt/repo/T1/again.txt"
+  ci T1
+  not_open T1 "archived id reused"
+  task T2 two.txt 'true'
+  touch "$tmp/wt/repo/T2/two.txt"
+  ci T2
+  sed 's/^- \[ \] T2:/- [x] T2:/' docs/TASKS.md > "$tmp/ticked"
+  cp "$tmp/ticked" docs/TASKS.md
+  git commit -q -am 'tick T2'
+  not_open T2 "ticked task"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

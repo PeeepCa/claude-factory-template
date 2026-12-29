@@ -69,7 +69,7 @@ EOF
   chmod +x "$tmp/bin/gh"
   export FACTORY_REMOTE_BASE="$tmp/remote" PATH="$tmp/bin:$PATH"
   bash "$SRC/scripts/new-product.sh" demo "$tmp/demo"
-  for f in scripts/wt-new.sh .claude/agents/implementer.md docs/PROGRAM.md .factory/TEMPLATE .gitignore; do
+  for f in scripts/wt-new.sh .claude/agents/implementer.md docs/PROGRAM.md .factory/TEMPLATE .gitignore .github/workflows/template-sync.yml; do
     [ -f "$tmp/demo/$f" ] || fail "missing $f"
   done
   git -C "$tmp/remote/demo.git" rev-parse -q --verify main >/dev/null || fail "not pushed"

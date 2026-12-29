@@ -26,7 +26,7 @@ cd "$dest"
 if [ ! -f scripts/wt-new.sh ]; then
   git checkout -q -B main
   mkdir -p docs
-  cp -R "$SRC/scripts" "$SRC/.claude" "$SRC/.factory" "$SRC/.gitignore" .
+  cp -R "$SRC/scripts" "$SRC/.claude" "$SRC/.factory" "$SRC/.github" "$SRC/.gitignore" .
   cp "$SRC/docs/PROGRAM.md" "$SRC/docs/DECISIONS.md" "$SRC/docs/GLOSSARY.md" docs/
   git add -A
   git commit -qm "Start from $tpl"

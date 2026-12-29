@@ -12,19 +12,24 @@ new=$(git rev-parse FETCH_HEAD)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# the template commit this product has: written by the last sync, else the newest one it holds an exact copy of
-base=$(cat .factory/base 2>/dev/null || true)
+# the template commit this product has: written by the last sync, else the fullest (then newest) version
+# whose files are all in some commit of the product, because a product starts as a copy
+found=
+base=$(tr -d ' \r\n' 2>/dev/null < .factory/base || true)
 if [ -z "$base" ]; then
-  versions=$(git rev-list "$new" -- "${owned[@]}")
-  for t in $versions; do git ls-tree -r "$t" -- "${owned[@]}" | sort > "$tmp/$t"; done
-  for p in $(git rev-list HEAD -- "${owned[@]}"); do
-    git ls-tree -r "$p" -- "${owned[@]}" | sort > "$tmp/product"
-    for t in $versions; do
-      [ -n "$(comm -23 "$tmp/$t" "$tmp/product")" ] || { base=$t; break 2; }
+  found=" (no .factory/base yet, found by comparing files)"
+  for c in $(git rev-list HEAD -- "${owned[@]}"); do git ls-tree -r "$c" -- "${owned[@]}" | sort > "$tmp/product-$c"; done
+  versions=$(for t in $(git rev-list "$new" -- "${owned[@]}"); do
+    git ls-tree -r "$t" -- "${owned[@]}" | sort > "$tmp/$t"
+    echo "$(($(wc -l < "$tmp/$t"))) $t"
+  done | sort -s -k1,1nr | cut -d' ' -f2)
+  for t in $versions; do
+    for c in "$tmp"/product-*; do
+      [ -n "$(comm -23 "$tmp/$t" "$c")" ] || { base=$t; break 2; }
     done
   done
 fi
-git cat-file -e "$base^{commit}" 2>/dev/null || {
+git merge-base --is-ancestor "$base" "$new" 2>/dev/null || {
   echo "cannot tell which template version this product has: write that template commit's full id to .factory/base, commit and run again" >&2
   exit 1
 }
@@ -41,10 +46,14 @@ if git diff --quiet "$before" "$after"; then
   exit 0
 fi
 
+# git does not protect ignored files
+ignored=$(comm -12 <(git ls-files -o -- "${owned[@]}" | sort) <(git ls-tree -r --name-only "$after" | sort))
+[ -z "$ignored" ] || { printf 'ignored here, but the template has them too; move them away first:\n%s\n' "$ignored" >&2; exit 1; }
+
 branch=template-sync/$(git rev-parse --short "$new")
 {
   printf 'Sync from template %s\n\n' "$(git rev-parse --short "$new")"
-  echo "Merged the changes of scripts/, .claude/ and docs/PROGRAM.md since template $(git rev-parse --short "$base")."
+  echo "Merged the changes of scripts/, .claude/ and docs/PROGRAM.md since template $(git rev-parse --short "$base")$found."
   for f in .github/workflows/factory-check.yml .github/workflows/template-sync.yml; do
     [ "$(git rev-parse -q --verify "HEAD:$f")" = "$(git rev-parse -q --verify "$new:$f")" ] ||
       echo "- $f is not the template's version. A sync never changes workflow files: copy it by hand if you want it."
@@ -71,7 +80,7 @@ if ! git cherry-pick --no-commit "$after" > "$tmp/log" 2>&1; then
 fi
 mkdir -p .factory
 echo "$new" > .factory/base
-git add .factory/base
+git add -f .factory/base
 clashes=$(git -c core.quotePath=false diff --name-only --diff-filter=U)
 if [ -n "$clashes" ]; then
   cp "$tmp/message" "$(git rev-parse --git-dir)/MERGE_MSG"

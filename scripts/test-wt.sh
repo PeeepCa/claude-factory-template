@@ -276,7 +276,46 @@ sync)
   [ "$rc" != 0 ] || fail "no git identity: accepted"
   stayed "no git identity"
 
+  # an id that is no template commit would undo the product's edits
+  cd "$tmp/unknown"
   mkdir .factory
+  git rev-parse HEAD > .factory/base
+  save . 'wrong base'
+  run
+  [ "$rc" = 1 ] || fail "base is a product commit: exit $rc, expected 1"
+  stayed "base is a product commit"
+
+  # first syncs without .factory/base
+  echo late > "$tpl/scripts/t-late.sh"
+  save "$tpl" late
+  for d in shrink dropped ignored; do
+    product "$tmp/$d"
+    save "$tmp/$d" 'first commit'
+  done
+  rm "$tmp/dropped/scripts/t-late.sh"
+  save "$tmp/dropped" 'not needed here'
+  echo scripts/local.sh > "$tmp/ignored/.gitignore"
+  save "$tmp/ignored" 'ignore my script'
+  echo mine > "$tmp/ignored/scripts/local.sh"
+  rm "$tpl/scripts/t-edit.sh"
+  save "$tpl" shrink
+  cd "$tmp/shrink"
+  synced "template only deletes a file"
+  [ ! -e scripts/t-edit.sh ] || fail "template only deletes a file: still here"
+  grep -q 'no .factory/base' <<<"$body" || fail "message does not say that the base was searched"
+  cd "$tmp/dropped"
+  synced "file dropped before the first sync"
+  [ ! -e scripts/t-late.sh ] || fail "file dropped before the first sync is back"
+  echo theirs > "$tpl/scripts/local.sh"
+  save "$tpl" local
+  cd "$tmp/ignored"
+  run
+  [ "$(cat scripts/local.sh)" = mine ] || fail "ignored file overwritten"
+  [ "$rc" = 1 ] || fail "ignored file in the way: exit $rc, expected 1"
+  grep -qF scripts/local.sh "$tmp/err" || fail "ignored file in the way: not named"
+  stayed "ignored file in the way"
+
+  cd "$tmp/unknown"
   touch .factory/TEMPLATE
   save . marker
   run

@@ -144,26 +144,207 @@ EOF
   done
   ;;
 sync)
-  git init -q -b main "$tmp/tpl"
-  cp -R "$SRC/scripts" "$SRC/.claude" "$tmp/tpl/"
-  mkdir "$tmp/tpl/docs"
-  cp "$SRC/docs/PROGRAM.md" "$tmp/tpl/docs/"
-  git -C "$tmp/tpl" add -A
-  git -C "$tmp/tpl" commit -q -m tpl
-  git clone -q "$tmp/tpl" "$tmp/prod"
+  tpl=$tmp/tpl
+  git init -q -b main "$tpl"
+  cp -R "$SRC/scripts" "$SRC/.claude" "$tpl/"
+  mkdir -p "$tpl/docs" "$tpl/.github/workflows"
+  cp "$SRC/docs/PROGRAM.md" "$tpl/docs/"
+  echo '# rules' > "$tpl/CLAUDE.md"
+  for w in factory-check template-sync; do echo "name: $w" > "$tpl/.github/workflows/$w.yml"; done
+  for f in edit del gone old; do printf "# $f %s\n" 1 2 3 4 5 6 7 8 9 > "$tpl/scripts/t-$f.sh"; done
+  # save <repo> <message>: commit everything
+  save() { git -C "$1" add -A; git -C "$1" commit -q -m "$2"; }
+  # change <file> <line> <text>
+  change() { sed "$2s/.*/$3/" "$1" > "$tmp/edit"; cp "$tmp/edit" "$1"; }
+  # product <dir>: its own repo whose first commit is a copy of the template, not a clone
+  product() { git init -q -b main "$1"; cp -R "$tpl/scripts" "$tpl/.claude" "$tpl/docs" "$tpl/.github" "$tpl/CLAUDE.md" "$1/"; }
+  # stayed <case>: still on a clean main, no sync branch
+  stayed() {
+    [ "$(git branch --show-current)" = main ] || fail "$1: left main"
+    [ -z "$(git branch --list 'template-sync/*')" ] || fail "$1: branch left"
+    [ -z "$(git status --porcelain)" ] || fail "$1: main not clean"
+  }
+  run() { rc=0; out=$(bash "$SRC/scripts/sync-template.sh" 2>"$tmp/err") || rc=$?; }
+  up_to_date() {
+    run
+    [ "$rc" = 0 ] && [ "$out" = "up to date" ] || { cat "$tmp/err"; fail "$1: exit $rc, '$out', expected up to date"; }
+    stayed "$1"
+  }
+  # synced <case>: the branch name alone on stdout, committed, with the new base
+  synced() {
+    local head
+    head=$(git -C "$tpl" rev-parse HEAD)
+    run
+    [ "$rc" = 0 ] || { cat "$tmp/err"; fail "$1: exit $rc"; }
+    [ "$out" = "$(git branch --show-current)" ] || fail "$1: stdout is not just the branch name: $out"
+    case $head in "${out#template-sync/}"*) ;; *) fail "$1: wrong branch $out" ;; esac
+    [ -z "$(git status --porcelain)" ] || fail "$1: not committed"
+    [ "$(git show HEAD:.factory/base 2>/dev/null)" = "$head" ] || fail "$1: .factory/base not the synced commit"
+    body=$(git log -1 --format=%b)
+  }
+  take() { git checkout -q main; git merge -q --ff-only "$out"; git branch -q -d "$out"; }
+  export FACTORY_TEMPLATE_URL="file://$tpl"
+  save "$tpl" tpl
+
+  product "$tmp/prod"
+  echo 'echo mine' > "$tmp/prod/scripts/mine.sh"
+  save "$tmp/prod" 'first commit'
   cd "$tmp/prod"
-  export FACTORY_TEMPLATE_URL="file://$tmp/tpl"
-  bash "$SRC/scripts/sync-template.sh" | grep -q "up to date" || fail "diff on identical"
-  [ -z "$(git branch --list 'template-sync/*')" ] || fail "branch left when up to date"
-  echo extra >> "$tmp/tpl/docs/PROGRAM.md"
-  git -C "$tmp/tpl" commit -q -am change
-  echo mine > mine.txt
-  git add mine.txt
-  git commit -q -m mine
-  bash "$SRC/scripts/sync-template.sh"
-  git branch --show-current | grep -q '^template-sync/' || fail "no sync branch"
-  tail -1 docs/PROGRAM.md | grep -q extra || fail "change not synced"
-  [ -f mine.txt ] || fail "product file lost"
+  up_to_date "identical copy"
+
+  # the product's own work, then the template moves on; no .factory/base yet
+  change scripts/t-edit.sh 1 'product one'
+  change scripts/t-old.sh 1 'product old'
+  rm scripts/t-del.sh .github/workflows/factory-check.yml
+  echo 'name: ours' > .github/workflows/template-sync.yml
+  save . 'own work'
+  change "$tpl/scripts/t-edit.sh" 9 'template nine'
+  change "$tpl/scripts/t-del.sh" 9 'template nine'
+  rm "$tpl/scripts/t-gone.sh"
+  mv "$tpl/scripts/t-old.sh" "$tpl/scripts/t-new.sh"
+  echo extra >> "$tpl/docs/PROGRAM.md"
+  echo 'new rule' >> "$tpl/CLAUDE.md"
+  save "$tpl" change
+  synced "first sync"
+  [ "$(sed -n '1p;9p' scripts/t-edit.sh)" = "$(printf 'product one\ntemplate nine')" ] || fail "product edit or template change lost"
+  [ ! -e scripts/t-del.sh ] || fail "file deleted by the product is back"
+  [ ! -e scripts/t-gone.sh ] || fail "file deleted in the template kept"
+  [ ! -e scripts/t-old.sh ] || fail "file renamed in the template: old name kept"
+  grep -qx 'product old' scripts/t-new.sh || fail "file renamed in the template: product edit lost"
+  tail -1 docs/PROGRAM.md | grep -qx extra || fail "change not synced"
+  [ -f scripts/mine.sh ] || fail "product file lost"
+  [ "$(cat CLAUDE.md)" = '# rules' ] || fail "CLAUDE.md overwritten"
+  for w in factory-check template-sync; do
+    grep -qF ".github/workflows/$w.yml" <<<"$body" || fail "message does not name $w.yml"
+  done
+  grep -q '^+new rule' <<<"$body" || fail "message lacks the CLAUDE.md diff"
+  take
+
+  echo other > "$tpl/README.md"
+  save "$tpl" readme
+  up_to_date "owned files unchanged since .factory/base"
+
+  # line 9 again: clashes unless the base is the one in .factory/base
+  cp "$tpl/.github/workflows/"* .github/workflows/
+  save . workflows
+  change "$tpl/scripts/t-edit.sh" 9 'template again'
+  change "$tpl/scripts/t-del.sh" 8 'template eight'
+  save "$tpl" again
+  synced "second sync"
+  [ "$(sed -n '1p;9p' scripts/t-edit.sh)" = "$(printf 'product one\ntemplate again')" ] || fail "second sync: wrong t-edit.sh"
+  [ ! -e scripts/t-del.sh ] || fail "second sync: deleted file is back"
+  grep -qF .github/workflows <<<"$body" && fail "second sync: names workflows that match"
+  grep -q 'new rule' <<<"$body" && fail "second sync: CLAUDE.md diff though unchanged"
+  take
+
+  change "$tpl/scripts/t-edit.sh" 1 'template one'
+  rm "$tpl/scripts/t-new.sh"
+  save "$tpl" clash
+  main=$(git rev-parse main)
+  run
+  [ "$rc" = 2 ] || fail "clash: exit $rc, expected 2"
+  for f in scripts/t-edit.sh scripts/t-new.sh; do grep -qF "$f" "$tmp/err" || fail "clash: stderr does not list $f"; done
+  git branch --show-current | grep -q '^template-sync/' || fail "clash: not on the sync branch"
+  [ "$(git rev-parse HEAD)" = "$main" ] && [ "$(git rev-parse main)" = "$main" ] || fail "clash: something committed"
+  grep -q '^<<<<<<<' scripts/t-edit.sh || fail "clash: no conflict markers"
+  # the way to go on that stderr names
+  change scripts/t-edit.sh 1 'both'
+  sed '/^[<=>]\{7\}/d' scripts/t-edit.sh > "$tmp/edit"
+  cp "$tmp/edit" scripts/t-edit.sh
+  git add -A
+  git commit -q --no-edit || fail "clash: cannot commit the fix"
+  git log -1 --format=%s | grep -q '^Sync from template ' || fail "clash: wrong message after the fix"
+  [ "$(git show HEAD:.factory/base)" = "$(git -C "$tpl" rev-parse HEAD)" ] || fail "clash: wrong base after the fix"
+
+  product "$tmp/unknown"
+  change "$tmp/unknown/scripts/t-edit.sh" 5 'edited before the first commit'
+  save "$tmp/unknown" 'first commit'
+  cd "$tmp/unknown"
+  run
+  [ "$rc" = 1 ] || fail "no base found: exit $rc, expected 1"
+  grep -qF .factory/base "$tmp/err" || fail "no base found: stderr does not name .factory/base"
+  stayed "no base found"
+
+  product "$tmp/noname"
+  save "$tmp/noname" 'first commit'
+  cd "$tmp/noname"
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  rc=0
+  env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL HOME="$tmp" GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true bash "$SRC/scripts/sync-template.sh" 2>/dev/null || rc=$?
+  [ "$rc" != 0 ] || fail "no git identity: accepted"
+  stayed "no git identity"
+
+  # an id that is no template commit would undo the product's edits
+  cd "$tmp/unknown"
+  mkdir .factory
+  git rev-parse HEAD > .factory/base
+  save . 'wrong base'
+  run
+  [ "$rc" = 1 ] || fail "base is a product commit: exit $rc, expected 1"
+  stayed "base is a product commit"
+
+  # first syncs without .factory/base
+  echo late > "$tpl/scripts/t-late.sh"
+  save "$tpl" late
+  for d in shrink dropped ignored; do
+    product "$tmp/$d"
+    save "$tmp/$d" 'first commit'
+  done
+  rm "$tmp/dropped/scripts/t-late.sh"
+  save "$tmp/dropped" 'not needed here'
+  echo scripts/local.sh > "$tmp/ignored/.gitignore"
+  save "$tmp/ignored" 'ignore my script'
+  echo mine > "$tmp/ignored/scripts/local.sh"
+  rm "$tpl/scripts/t-edit.sh"
+  save "$tpl" shrink
+  cd "$tmp/shrink"
+  synced "template only deletes a file"
+  [ ! -e scripts/t-edit.sh ] || fail "template only deletes a file: still here"
+  grep -q 'no .factory/base' <<<"$body" || fail "message does not say that the base was searched"
+  cd "$tmp/dropped"
+  synced "file dropped before the first sync"
+  [ ! -e scripts/t-late.sh ] || fail "file dropped before the first sync is back"
+  echo theirs > "$tpl/scripts/local.sh"
+  save "$tpl" local
+  cd "$tmp/ignored"
+  run
+  [ "$(cat scripts/local.sh)" = mine ] || fail "ignored file overwritten"
+  [ "$rc" = 1 ] || fail "ignored file in the way: exit $rc, expected 1"
+  grep -qF scripts/local.sh "$tmp/err" || fail "ignored file in the way: not named"
+  stayed "ignored file in the way"
+
+  # copied over by the old sync, which left deleted files behind; then one new file dropped
+  product "$tmp/oldsync"
+  save "$tmp/oldsync" 'first commit'
+  rm "$tpl/scripts/t-late.sh" "$tpl/scripts/local.sh"
+  echo q > "$tpl/scripts/t-q.sh"
+  save "$tpl" smaller
+  cp -R "$tpl/scripts" "$tmp/oldsync/"
+  save "$tmp/oldsync" 'old sync'
+  rm "$tmp/oldsync/scripts/t-q.sh"
+  save "$tmp/oldsync" 'not needed here'
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  cd "$tmp/oldsync"
+  synced "after an old sync"
+  [ ! -e scripts/t-q.sh ] || fail "after an old sync: dropped file is back"
+
+  git init -q -b main "$tmp/foreign"
+  echo app > "$tmp/foreign/app.txt"
+  save "$tmp/foreign" 'first commit'
+  cd "$tmp/foreign"
+  run
+  [ "$rc" = 1 ] || fail "repo without template files: exit $rc, expected 1"
+  stayed "repo without template files"
+
+  cd "$tmp/unknown"
+  touch .factory/TEMPLATE
+  save . marker
+  run
+  [ "$rc" = 1 ] || fail ".factory/TEMPLATE: not refused"
+  stayed ".factory/TEMPLATE"
   ;;
 gate)
   task T2 a.txt 'grep -q good a.txt'

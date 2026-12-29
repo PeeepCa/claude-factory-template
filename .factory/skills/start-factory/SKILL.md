@@ -12,17 +12,18 @@ Input: a product idea (with an optional repo name), or an existing repo plus a g
 ## Stage 1: Route
 
 Run the triage skill on the ask. If the repo exists, attach it with add_repo (push) and look at the files on its `main`. Then pick the first path that fits:
-- New idea, no repo: follow Stage 2a.
+- A bug: use bugfix-repro inside the product instead of this skill.
+- The factory template itself (PeeepCa/claude-factory-template): skip to Stage 3.
+- New idea, and no repo or an empty one: follow Stage 2a.
 - No `docs/PROGRAM.md`: the factory never set this repo up. Follow Stage 2b.
 - `.factory/TEMPLATE` is there, or docs/ARCHITECTURE.md still describes the template itself: created but not scaffolded. Go on from Stage 2a step 3.
 - Otherwise it is a set-up product: skip to Stage 3.
-- A bug: use bugfix-repro inside the product instead of this skill.
 
 ## Stage 2a: New product
 
 1. Pick a short kebab-case name; say which you chose.
 2. Attach the template with add_repo, clone it, run `bash <template>/scripts/new-product.sh <name>`. On exit 2, attach PeeepCa/<name> with add_repo (push) and rerun. If it says the repo was not created by the factory, that name is taken: choose another. If creating is refused entirely, ask Josef to press "Use this template" with that name, then rerun.
-3. Read the new-project skill; its Step 0 is done. Its questions are asked in Stage 3 and its three files are written there, so do not stop or write them twice.
+3. Read the new-project skill; its Step 0 is done. Its questions are asked in Stage 3 and its three files are written there, so do not stop or write them twice. First clear what belongs to the template: delete `.factory/` and docs/TASKS-DONE.md, and empty docs/TASKS.md, `Approved:` lines included, so that the product's tasks start at T1.
 
 ## Stage 2b: Existing repo
 
@@ -34,7 +35,7 @@ Work on a local `main` of the product. The worktree scripts read the plan from t
 
 1. Collect every open question: goal, constraints (dependencies, language, hardware, runtime), scope, inferred facts. The researcher agent (Agent tool, `subagent_type: researcher`) answers what the code or the web can answer. Ask Josef the rest in one message, each question with a proposed answer, and end the turn. With no questions, go on.
 2. The spec-writer skill writes `specs/<slug>.md`.
-3. The architect agent (plan-tasks skill) writes docs/ARCHITECTURE.md, docs/TASKS.md, decisions in docs/DECISIONS.md and terms in docs/GLOSSARY.md. For a new product, you write CLAUDE.md and delete the template's leftovers as the new-project skill says. Run `bash scripts/check.sh`.
+3. The architect agent (plan-tasks skill) writes docs/ARCHITECTURE.md and docs/TASKS.md, or extends them if they already describe the product, and logs decisions in docs/DECISIONS.md and terms in docs/GLOSSARY.md. For a new product, you write CLAUDE.md as the new-project skill says. Run `bash scripts/check.sh`.
 4. Commit on local main and push it to the thread branch: `git push -u origin main:<thread branch>`.
 
 ## Stage 4: Approval gate (mandatory)

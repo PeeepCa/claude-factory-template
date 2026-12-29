@@ -34,7 +34,7 @@ By hand: on GitHub press **Use this template**, then clone your new repo. The te
 `docs/ARCHITECTURE.md` and `docs/TASKS.md` describe the template itself. Replace them with your project's:
 
 - `docs/ARCHITECTURE.md`: layout, components, data flow, constraints. Keep it under 250 words (`bash scripts/check.sh` enforces this).
-- `docs/TASKS.md`: your tasks, in the format below.
+- `docs/TASKS.md`: your tasks, in the format below, starting at T1. Remove the template's tasks and `Approved:` lines.
 - `docs/TASKS-DONE.md` and `.factory/`: delete them; they hold the template's own finished tasks, its marker and the account skills.
 - `CLAUDE.md`: keep the directives. Under **Project Constraints** keep the template's process lines and add yours. The constraints in `CLAUDE.md` and `docs/ARCHITECTURE.md` must stay identical.
 

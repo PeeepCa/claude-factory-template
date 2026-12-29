@@ -11,11 +11,11 @@ Scaffold three files before any production code exists. They give every later se
 
 Every project starts from PeeepCa/claude-factory-template, which holds the agents, skills, worktree scripts and docs/PROGRAM.md loop.
 
-- If PeeepCa/<name> already exists with `docs/PROGRAM.md` and without `.factory/TEMPLATE`, it is already scaffolded: read its CLAUDE.md and docs/, skip this skill and follow docs/PROGRAM.md. If it exists without `docs/PROGRAM.md`, it is not a factory repo: use the existing-project skill.
+- If PeeepCa/<name> already exists with `docs/PROGRAM.md`, without `.factory/TEMPLATE`, and its docs describe the product, it is already scaffolded: read its CLAUDE.md and docs/, skip this skill and follow docs/PROGRAM.md. If it has commits but no `docs/PROGRAM.md`, it is not a factory repo: use the existing-project skill.
 - Otherwise attach the template with add_repo (read) and clone it, then run `bash <template clone>/scripts/new-product.sh <name>` from the folder the product should sit next to. It creates private PeeepCa/<name> from the template (or an empty repo plus a copy of the template files), clones it and prints its path. It is safe to rerun.
 - In a Claude project thread, attach PeeepCa/<name> with add_repo (push) before reading or writing it. If new-product.sh exits 2 (created but not clonable yet), attach it and rerun the script.
 - If creating the repo is refused altogether, ask the user to press "Use this template" on GitHub with that name, then rerun the script.
-- The template's docs/ARCHITECTURE.md, docs/TASKS.md and README describe the template itself; replace them in the steps below. docs/TASKS-DONE.md holds the template's finished tasks; Finish deletes it.
+- The template's docs/ARCHITECTURE.md, docs/TASKS.md and README describe the template itself; replace them in the steps below. In docs/TASKS.md that means every task and `Approved:` line: the product's tasks start at T1. docs/TASKS-DONE.md holds the template's finished tasks; Finish deletes it.
 - For a rough idea, run the spec-writer skill first. The user approves the spec together with the three files.
 
 ## Before starting

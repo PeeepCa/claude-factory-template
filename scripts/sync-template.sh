@@ -12,20 +12,19 @@ new=$(git rev-parse FETCH_HEAD)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# the template commit this product has: written by the last sync, else the fullest (then newest) version
-# whose files are all in some commit of the product, because a product starts as a copy
+# the template commit this product has: written by the last sync, else the newest version whose files are
+# all in some commit of the product (it starts as a copy), or an older such version that has more files
 found=
 base=$(tr -d ' \r\n' 2>/dev/null < .factory/base || true)
 if [ -z "$base" ]; then
   found=" (no .factory/base yet, found by comparing files)"
   for c in $(git rev-list HEAD -- "${owned[@]}"); do git ls-tree -r "$c" -- "${owned[@]}" | sort > "$tmp/product-$c"; done
-  versions=$(for t in $(git rev-list "$new" -- "${owned[@]}"); do
+  for t in $(git rev-list "$new" -- "${owned[@]}"); do
     git ls-tree -r "$t" -- "${owned[@]}" | sort > "$tmp/$t"
-    echo "$(($(wc -l < "$tmp/$t"))) $t"
-  done | sort -s -k1,1nr | cut -d' ' -f2)
-  for t in $versions; do
+    [ -z "$base" ] || [ -z "$(comm -23 "$tmp/$base" "$tmp/$t")" ] || continue
     for c in "$tmp"/product-*; do
-      [ -n "$(comm -23 "$tmp/$t" "$c")" ] || { base=$t; break 2; }
+      [ -e "$c" ] || continue
+      [ -n "$(comm -23 "$tmp/$t" "$c")" ] || { base=$t; break; }
     done
   done
 fi

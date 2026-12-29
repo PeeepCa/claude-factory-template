@@ -315,6 +315,30 @@ sync)
   grep -qF scripts/local.sh "$tmp/err" || fail "ignored file in the way: not named"
   stayed "ignored file in the way"
 
+  # copied over by the old sync, which left deleted files behind; then one new file dropped
+  product "$tmp/oldsync"
+  save "$tmp/oldsync" 'first commit'
+  rm "$tpl/scripts/t-late.sh" "$tpl/scripts/local.sh"
+  echo q > "$tpl/scripts/t-q.sh"
+  save "$tpl" smaller
+  cp -R "$tpl/scripts" "$tmp/oldsync/"
+  save "$tmp/oldsync" 'old sync'
+  rm "$tmp/oldsync/scripts/t-q.sh"
+  save "$tmp/oldsync" 'not needed here'
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  cd "$tmp/oldsync"
+  synced "after an old sync"
+  [ ! -e scripts/t-q.sh ] || fail "after an old sync: dropped file is back"
+
+  git init -q -b main "$tmp/foreign"
+  echo app > "$tmp/foreign/app.txt"
+  save "$tmp/foreign" 'first commit'
+  cd "$tmp/foreign"
+  run
+  [ "$rc" = 1 ] || fail "repo without template files: exit $rc, expected 1"
+  stayed "repo without template files"
+
   cd "$tmp/unknown"
   touch .factory/TEMPLATE
   save . marker

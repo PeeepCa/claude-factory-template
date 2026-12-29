@@ -21,7 +21,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - bash and git 2.5 or newer
 - git `user.name` and `user.email` set (`wt-done.sh` makes a merge commit)
 - Claude Code
-- `gh` (GitHub CLI), only for `scripts/new-product.sh`
+- `gh` (GitHub CLI), only for `scripts/new-product.sh` (`scripts/sync-pr.sh` uses it too, but runs on GitHub)
 
 ## How to use
 
@@ -104,7 +104,11 @@ A repo made from a template has no link back to it. `bash scripts/sync-template.
 
 Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
 
-`.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
+`.github/workflows/template-sync.yml` runs `scripts/sync-pr.sh` every Monday, which does this and opens a PR. A newer sync PR replaces an open older one. It skips the template repo and products that still have `.factory/TEMPLATE`.
+
+- If anything fails, the job opens an issue **The template sync needs you** with the error and what to do. The issue closes by itself after the next good run.
+- Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo, or the job cannot open the PR.
+- A product made before `sync-pr.sh` existed keeps its old workflow file. After its next sync is merged, copy `.github/workflows/template-sync.yml` from the template once.
 
 ### 6. Check every pull request
 
@@ -131,7 +135,8 @@ scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the scripts
 scripts/test-check.sh  offline tests for check.sh
 scripts/new-product.sh create a product repo from the template
-scripts/sync-template.sh  pull template updates into a product
+scripts/sync-template.sh  merge template updates into a product
+scripts/sync-pr.sh     weekly job: sync, then a PR or an issue
 .factory/TEMPLATE      marker: still the template; new-project deletes .factory/
 .factory/skills/       text of the account skills
 .factory/base          products only: template commit of the last sync

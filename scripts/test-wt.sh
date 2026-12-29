@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|syncpr|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour tick'
+  modes='new done drop log foreign sync gate scope moved neighbour tick syncpr'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -167,7 +167,7 @@ sync)
   run() { rc=0; out=$(bash "$SRC/scripts/sync-template.sh" 2>"$tmp/err") || rc=$?; }
   up_to_date() {
     run
-    [ "$rc" = 0 ] && [ "$out" = "up to date" ] || { cat "$tmp/err"; fail "$1: exit $rc, '$out', expected up to date"; }
+    [[ "$rc" = 0 && "$out" = "up to date" ]] || { cat "$tmp/err"; fail "$1: exit $rc, '$out', expected up to date"; }
     stayed "$1"
   }
   # synced <case>: the branch name alone on stdout, committed, with the new base
@@ -245,7 +245,7 @@ sync)
   [ "$rc" = 2 ] || fail "clash: exit $rc, expected 2"
   for f in scripts/t-edit.sh scripts/t-new.sh; do grep -qF "$f" "$tmp/err" || fail "clash: stderr does not list $f"; done
   git branch --show-current | grep -q '^template-sync/' || fail "clash: not on the sync branch"
-  [ "$(git rev-parse HEAD)" = "$main" ] && [ "$(git rev-parse main)" = "$main" ] || fail "clash: something committed"
+  [[ "$(git rev-parse HEAD)" = "$main" && "$(git rev-parse main)" = "$main" ]] || fail "clash: something committed"
   grep -q '^<<<<<<<' scripts/t-edit.sh || fail "clash: no conflict markers"
   # the way to go on that stderr names
   change scripts/t-edit.sh 1 'both'
@@ -641,6 +641,148 @@ tick)
   bash "$SRC/scripts/wt-done.sh" T5 && fail "locked worktree: no error"
   [ -f five.txt ] || fail "locked worktree: not merged"
   grep -q "$(printf '\tT5\tpass')" attempts.tsv || fail "locked worktree: merge not logged"
+  ;;
+syncpr)
+  tpl=$tmp/tpl
+  git init -q -b main "$tpl"
+  cp -R "$SRC/scripts" "$SRC/.claude" "$tpl/"
+  mkdir "$tpl/docs"
+  echo 'step 1' > "$tpl/docs/PROGRAM.md"
+  git -C "$tpl" add -A
+  git -C "$tpl" commit -q -m tpl
+  git init -q -b main "$tmp/prod"
+  cp -R "$tpl/scripts" "$tpl/.claude" "$tpl/docs" "$tmp/prod/"
+  git -C "$tmp/prod" add -A
+  git -C "$tmp/prod" commit -q -m 'first commit'
+  git clone -q --bare "$tmp/prod" "$tmp/prod.git"
+  mkdir "$tmp/bin" "$tmp/gh"
+  # a person's PR and issue, which the job must leave alone
+  echo '1 open feature' > "$tmp/gh/pulls"
+  echo '2 open A bug' > "$tmp/gh/issues"
+  cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: pulls and issues are "<number> <state> <branch or title>" lines; bodies in <kind>-<number>
+# file refuse: no PR may be opened; file broken: the start of the call that fails
+set -eu
+cd "$GH_STATE"
+shift
+method=GET state='' name='' body='' filter=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    -X) method=$2; shift ;;
+    -f)
+      [ "$method" != GET ] || method=POST
+      case $2 in state=*) state=${2#*=} ;; head=* | title=*) name=${2#*=} ;; body=*) body=${2#*=} ;; esac
+      shift ;;
+    --jq) filter=$2; shift ;;
+    *) path=${1#repos/me/prod/} ;;
+  esac
+  shift
+done
+kind=${path%%[/?]*}
+number=${path##*/}
+# without the job's own filter, every open one is listed
+only=''
+case $filter in
+  *'select(.head.label | startswith("me:template-sync/"))'*) only='^[0-9]+ open template-sync/' ;;
+  *'select(.title == "The template sync needs you")'*) only='^[0-9]+ open The template sync needs you$' ;;
+esac
+if [ -e broken ] && [[ "$method $path" == "$(cat broken)"* ]]; then
+  # like the real gh: an HTTP error prints its body on stdout, a lost connection prints nothing there
+  [ "$kind" != pulls ] || echo '{"message":"Server Error"}'
+  echo 'gh: Server Error (HTTP 502)' >&2
+  exit 1
+fi
+case "$method $path" in
+  'GET pulls?state=all&head=me:'*) awk -v b="${path##*:}" '$3 == b { print $1 }' pulls ;;
+  "GET $kind?state=open"*) awk -v only="$only" '$2 == "open" && $0 ~ only { print $1 }' "$kind" ;;
+  "POST $kind")
+    [ "$kind" != pulls ] || [ ! -e refuse ] || { echo 'gh: GitHub Actions is not permitted to create or approve pull requests. (HTTP 403)' >&2; exit 1; }
+    number=$(($(cat pulls issues | wc -l) + 1))
+    echo "$number open $name" >> "$kind"
+    echo "$body" > "$kind-$number" ;;
+  "PATCH $kind/"*)
+    [ -z "$body" ] || echo "$body" > "$kind-$number"
+    [ -z "$state" ] || { awk -v n="$number" -v s="$state" '$1 == n { $2 = s } 1' "$kind" > new; mv new "$kind"; } ;;
+  *) echo "fake gh: $method $path" >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$tmp/bin/gh"
+  export GH_STATE="$tmp/gh" PATH="$tmp/bin:$PATH" GITHUB_REPOSITORY=me/prod FACTORY_TEMPLATE_URL="file://$tpl"
+  # change <line>: a new template version
+  change() { echo "$1" >> "$tpl/docs/PROGRAM.md"; git -C "$tpl" commit -q -am "$1"; }
+  # week <case> <exit code>: the job on a fresh checkout, as GitHub runs it, without a git identity
+  weeks=0
+  week() {
+    weeks=$((weeks + 1))
+    git clone -q "$tmp/prod.git" "$tmp/week-$weeks"
+    rc=0
+    (cd "$tmp/week-$weeks" && env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+      bash scripts/sync-pr.sh) > "$tmp/out" 2>&1 || rc=$?
+    [ "$rc" = "$2" ] || { cat "$tmp/out"; fail "$1: exit $rc, expected $2"; }
+  }
+  # has <case> <pulls or issues> <list>: number and state of each
+  has() { [ "$(cut -d' ' -f1,2 "$tmp/gh/$2" | paste -sd, -)" = "$3" ] || { cat "$tmp/gh/$2"; fail "$1: expected $2 '$3'"; }; }
+
+  week "no change" 0
+  has "no change" pulls '1 open'
+  has "no change" issues '2 open'
+
+  # the setting is off: visible as an issue; the next good run opens the PR and closes the issue
+  change 'step 2'
+  touch "$tmp/gh/refuse"
+  week "PR refused" 1
+  has "PR refused" pulls '1 open'
+  has "PR refused" issues '2 open,3 open'
+  grep -q 'not permitted to create' "$tmp/gh/issues-3" || fail "issue does not say what failed"
+  grep -q 'Allow GitHub Actions to create' "$tmp/gh/issues-3" || fail "issue does not say what to do"
+  echo 'GET issues' > "$tmp/gh/broken"
+  week "issues cannot be listed" 1
+  has "issues cannot be listed" issues '2 open,3 open'
+  rm "$tmp/gh/refuse"
+  echo 'GET pulls?state=all' > "$tmp/gh/broken"
+  week "PRs cannot be listed" 1
+  has "PRs cannot be listed" pulls '1 open'
+  has "PRs cannot be listed" issues '2 open,3 open'
+  grep -q 'HTTP 502' "$tmp/gh/issues-3" || fail "issue does not show the newest error"
+  rm "$tmp/gh/broken"
+  branch=$(git -C "$tmp/prod.git" for-each-ref --format='%(refname:short)' refs/heads/template-sync)
+  git clone -q -b "$branch" "$tmp/prod.git" "$tmp/fix"
+  git -C "$tmp/fix" commit -q --allow-empty -m 'fix by a person'
+  git -C "$tmp/fix" push -q
+  week "branch without a PR" 0
+  has "branch without a PR" pulls '1 open,4 open'
+  has "branch without a PR" issues '2 open,3 closed'
+  grep -q "^4 open $branch$" "$tmp/gh/pulls" || fail "PR is not for the pushed branch"
+  git -C "$tmp/prod.git" show "$branch:docs/PROGRAM.md" | grep -q 'step 2' || fail "pushed branch lacks the change"
+  [ "$(git -C "$tmp/prod.git" log -1 --format=%s "$branch")" = 'fix by a person' ] || fail "a person's commit on the sync branch is lost"
+  grep -q 'since template' "$tmp/gh/pulls-4" || fail "PR body lacks the sync message"
+
+  week "PR waits" 0
+  has "PR waits" pulls '1 open,4 open'
+  sed 's/^4 open/4 closed/' "$tmp/gh/pulls" > "$tmp/gh/new"
+  mv "$tmp/gh/new" "$tmp/gh/pulls"
+  week "PR closed by a person" 0
+  has "PR closed by a person" pulls '1 open,4 closed'
+
+  # a newer version replaces the open PR
+  change 'step 3'
+  week "newer version" 0
+  change 'step 4'
+  week "newest version" 0
+  has "newest version" pulls '1 open,4 closed,5 closed,6 open'
+  grep -q 'Replaces #5' "$tmp/gh/pulls-6" || fail "new PR does not name the one it replaces"
+
+  # a clash needs a person
+  git clone -q "$tmp/prod.git" "$tmp/edit"
+  echo 'our step' >> "$tmp/edit/docs/PROGRAM.md"
+  git -C "$tmp/edit" commit -q -am ours
+  git -C "$tmp/edit" push -q
+  change 'step 5'
+  week "clash" 1
+  has "clash" pulls '1 open,4 closed,5 closed,6 open'
+  has "clash" issues '2 open,3 closed,7 open'
+  grep -q docs/PROGRAM.md "$tmp/gh/issues-7" || fail "issue does not name the clashing file"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

@@ -1,5 +1,3 @@
 # Tasks
 
 Approved: T37 to T40 (2026-12-29, Josef: "We can continue with improvements from the report")
-
-- [ ] T40: the account skills start-factory, new-project and existing-project are kept in .factory/skills/; start-factory treats a repo as set up only if it has docs/PROGRAM.md and its own architecture, commits the plan on local main, and asks for approval once; new-project deletes .factory/ and docs/TASKS-DONE.md | files: .factory/skills/start-factory/SKILL.md, .factory/skills/new-project/SKILL.md, .factory/skills/existing-project/SKILL.md, .factory/TEMPLATE, README.md, docs/ARCHITECTURE.md, docs/GLOSSARY.md | verify: `for s in start-factory new-project existing-project; do grep -q "^name: \"$s\"" .factory/skills/$s/SKILL.md || exit 1; done && grep -q 'docs/PROGRAM.md' .factory/skills/start-factory/SKILL.md && grep -q 'local main' .factory/skills/start-factory/SKILL.md && ! grep -rn 'Then tick it' .factory && grep -q '\.factory/skills' README.md && grep -q '\.factory/' docs/ARCHITECTURE.md && bash scripts/check.sh && bash scripts/test-wt.sh product` -> prints PASS, exit 0

@@ -10,6 +10,9 @@
 - A task is done only when its verify command passes. Then tick it in docs/TASKS.md.
 - To work through the task list, follow docs/PROGRAM.md. It starts the agents in .claude/agents/; this file asks you to use them.
 
+## Commands
+- Test: `bash scripts/check.sh && bash scripts/test-check.sh && bash scripts/test-wt.sh all`
+
 ## Project Constraints
 - Bash and git only; no other dependencies.
 - Git 2.5+ (worktrees).

@@ -1,7 +1,24 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|all}
+if [ "$mode" = all ]; then
+  logs=$(mktemp -d)
+  trap 'rm -rf "$logs"' EXIT
+  modes='new done drop log foreign sync gate scope'
+  # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
+  if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
+  pids=
+  for m in $modes; do
+    bash "$SRC/scripts/test-wt.sh" "$m" >"$logs/$m" 2>&1 &
+    pids="$pids $m:$!"
+  done
+  rc=0
+  for p in $pids; do
+    if wait "${p#*:}"; then echo "PASS ${p%:*}"; else echo "FAIL ${p%:*}"; cat "$logs/${p%:*}"; rc=1; fi
+  done
+  exit "$rc"
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t

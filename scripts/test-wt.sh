@@ -197,6 +197,17 @@ gate)
     unset VERIFY_TIMEOUT
   fi
 
+  task T11 f.txt 'true'
+  touch "$tmp/wt/T11/f.txt"
+  ci T11
+  git -C "$tmp/wt/T11" checkout -q -b elsewhere
+  refuse T11 "worktree on another branch"
+
+  task T12 g.txt 'git commit -q --allow-empty -m sneaky'
+  touch "$tmp/wt/T12/g.txt"
+  ci T12
+  refuse T12 "commit made by verify"
+
   unset NAMES_NOT_SET
   task T9 e.txt '! grep -q "$NAMES_NOT_SET" e.txt'
   : > "$tmp/wt/T9/e.txt"

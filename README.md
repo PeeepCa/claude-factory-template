@@ -61,11 +61,13 @@ Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next unticked task, plan
 Run these from the main checkout, on `main`, with a clean working tree:
 
 ```
-bash scripts/wt-new.sh T3     # creates ../wt/T3 on branch task/T3
-# ...work inside ../wt/T3 and commit when the task's verify command passes...
+bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
+# ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
 bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
+
+`<repo>` is the name of the checkout's folder, so products side by side do not share worktrees.
 
 `wt-done.sh` works like this:
 
@@ -86,7 +88,7 @@ Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, th
 
 ### 5. Keep products up to date with the template
 
-A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging.
+A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging. Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
 
 `.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
 

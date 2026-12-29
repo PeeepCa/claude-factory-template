@@ -43,7 +43,7 @@ For an existing codebase, copy `scripts/`, `.claude/` and `docs/PROGRAM.md` into
 
 Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope.
 
-Then use `plan-tasks`. It appends tasks to `docs/TASKS.md`, one line each:
+`plan-tasks` follows by itself. It appends tasks to `docs/TASKS.md`, one line each:
 
 ```
 - [ ] T3: <atomic task> | files: <every file it touches> | verify: `<exact command>` -> <expected result>
@@ -53,7 +53,7 @@ Then use `plan-tasks`. It appends tasks to `docs/TASKS.md`, one line each:
 
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
-You approve the spec and the plan together, once. The loop starts only after that.
+You approve the spec and the plan together, once. Claude then adds a line `Approved: T3 to T9 (<date>)` to `docs/TASKS.md`, and the loop builds only those tasks. A deploy always needs a separate go-ahead.
 
 ### 3. Run the loop
 

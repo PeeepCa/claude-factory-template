@@ -11,7 +11,7 @@ if [ "${1:-}" != run ]; then
   log=$(bash scripts/sync-pr.sh run 2>&1) || rc=$?
   echo "$log"
   title='The template sync needs you'
-  issue=$(gh api "repos/$repo/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+  issue=$(gh api "repos/$repo/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$title\") | .number][0] // empty")
   if [ "$rc" = 0 ]; then
     [ -z "$issue" ] || gh api -X PATCH "repos/$repo/issues/$issue" -f state=closed > /dev/null
     exit 0
@@ -34,7 +34,8 @@ export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
 branch=$(bash scripts/sync-template.sh)
 echo "$branch"
 case $branch in template-sync/*) ;; *) exit 0 ;; esac
-if [ -n "$(gh api "repos/$repo/pulls?state=all&head=${repo%%/*}:$branch" --jq '.[].number')" ]; then
+pr=$(gh api "repos/$repo/pulls?state=all&head=${repo%%/*}:$branch" --jq '.[].number')
+if [ -n "$pr" ]; then
   echo "$branch already has a PR"
   exit 0
 fi

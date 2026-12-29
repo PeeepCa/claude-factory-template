@@ -63,4 +63,7 @@ twice T1 "$open"$'\n'"$open"
 twice T1 "$open"$'\n'"$(ticked T1)"
 twice T1 "$open" "$(ticked T1)"
 twice T7 "$open" "$(ticked T7 T7)"
+# also when one line holds a byte that is not UTF-8
+export LC_ALL=C.UTF-8
+twice T1 "$open" "$(printf -- '- [x] T1: Pr\374fung | files: a | verify: `true` -> exit 0')"
 echo PASS

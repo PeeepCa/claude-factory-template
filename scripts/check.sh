@@ -6,7 +6,7 @@ words=$(wc -w < docs/ARCHITECTURE.md)
 bad=$(grep -E '^- \[' docs/TASKS.md | grep -vE 'files:.*verify:' || true)
 [ -z "$bad" ] || { echo "tasks missing files: or verify:" >&2; echo "$bad" >&2; exit 1; }
 # an id names one task, across TASKS.md and TASKS-DONE.md (which may be missing)
-bad=$(sed -n 's/^- \[.\] \(T[0-9]*\):.*/\1/p' docs/TASKS.md docs/TASKS-DONE.md 2>/dev/null | sort | uniq -d)
+bad=$(LC_ALL=C sed -n 's/^- \[.\] \(T[0-9]*\):.*/\1/p' docs/TASKS.md docs/TASKS-DONE.md 2>/dev/null | sort | uniq -d)
 [ -z "$bad" ] || { echo "task ids used twice in docs/TASKS.md and docs/TASKS-DONE.md:" >&2; echo "$bad" >&2; exit 1; }
 # open tasks: wt-done.sh takes the command from plain backticks and reads only its exit code
 open=$(grep '^- \[ \]' docs/TASKS.md || true)

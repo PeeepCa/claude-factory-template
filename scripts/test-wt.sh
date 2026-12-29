@@ -440,6 +440,26 @@ tick)
   merged T4 1
   [ ! -s four.txt ] || fail "content added after the check was merged"
   archived '- [x] T4: x | files: four.txt | verify: `true` -> exit 0'
+  rm .git/hooks/pre-commit
+
+  # a read that fails must not merge a shortened file
+  task T5 five.txt 'true'
+  touch "$tmp/wt/repo/T5/five.txt"
+  ci T5
+  mkdir "$tmp/bin"
+  for broken in 'grep:-v*' 'git:show*TASKS-DONE.md'; do
+    tool=${broken%%:*}
+    printf '#!/bin/sh\ncase "$*" in %s) exit 2 ;; esac\nexec %s "$@"\n' "${broken#*:}" "$(command -v "$tool")" > "$tmp/bin/$tool"
+    chmod +x "$tmp/bin/$tool"
+    PATH="$tmp/bin:$PATH" refuse T5 "$tool fails while ticking"
+    rm "$tmp/bin/$tool"
+  done
+
+  # the result is logged even if the worktree cannot be removed
+  git worktree lock "$tmp/wt/repo/T5"
+  bash "$SRC/scripts/wt-done.sh" T5 && fail "locked worktree: no error"
+  [ -f five.txt ] || fail "locked worktree: not merged"
+  grep -q "$(printf '\tT5\tpass')" attempts.tsv || fail "locked worktree: merge not logged"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

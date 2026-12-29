@@ -54,8 +54,8 @@ tick() (
   put() { blob=$(printf '%s\n' "${@:2}" | git hash-object -w --stdin) && git update-index --add --cacheinfo "100644,$blob,$1"; }
   tasks=$(git show "$tested:docs/TASKS.md" | sed "s/^- \[ \] $id:/- [x] $id:/") &&
     finished=$(printf '%s\n' "$tasks" | grep '^- \[x\]') &&
-    open=$(printf '%s\n' "$tasks" | grep -v '^- \[x\]' || true) &&
-    archive=$(git show "$tested:docs/TASKS-DONE.md" 2>/dev/null || true) &&
+    open=$(printf '%s\n' "$tasks" | grep -v '^- \[x\]' || [ $? = 1 ]) &&
+    archive=$(if [ -n "$(git ls-tree "$tested" docs/TASKS-DONE.md)" ]; then git show "$tested:docs/TASKS-DONE.md"; fi) &&
     git read-tree "$tested" &&
     put docs/TASKS.md "$open" &&
     put docs/TASKS-DONE.md ${archive:+"$archive"} "$finished" &&
@@ -65,6 +65,6 @@ tick() (
 ticked=$(tick) || refuse "cannot tick $id"
 check_main
 git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "$ticked" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
+printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv
 git worktree remove --force "$wt"
 git branch -d "task/$id"
-printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv

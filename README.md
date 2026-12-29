@@ -26,7 +26,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 
 ### 1. Start a project
 
-The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. The skill then writes the three anchor files and deletes `.factory/TEMPLATE`. That marker means "still the template, not scaffolded yet".
+The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. It refuses a repo that already has commits but no factory files. The skill then writes the three anchor files and deletes `.factory/TEMPLATE`. That marker means "still the template, not scaffolded yet".
 
 By hand: on GitHub press **Use this template**, then clone your new repo. The template must be marked as a template repository in its settings for that button to appear.
 
@@ -48,6 +48,8 @@ Then use `plan-tasks`. It appends tasks to `docs/TASKS.md`, one line each:
 - [ ] T3: <atomic task> | files: <every file it touches> | verify: `<exact command>` -> <expected result>
 ```
 
+`check.sh` also refuses open tasks that `wt-done.sh` cannot read, or that expect a bare number (`wt-done.sh` reads only the exit code).
+
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
 ### 3. Run the loop
@@ -61,9 +63,18 @@ Run these from the main checkout, on `main`, with a clean working tree:
 ```
 bash scripts/wt-new.sh T3     # creates ../wt/T3 on branch task/T3
 # ...work inside ../wt/T3 and commit when the task's verify command passes...
-bash scripts/wt-done.sh T3    # runs verify in the worktree, merges only on pass, removes the worktree
+bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
+
+`wt-done.sh` works like this:
+
+- It refuses when you are not on `main`, or when the worktree has uncommitted files.
+- It first merges `main` into the task branch.
+- It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs.
+- It runs the task's verify command, then the `Test:` command from `CLAUDE.md`, if there is one.
+- Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
+- An unset variable in a command is an error.
 
 After `wt-done.sh` or `wt-drop.sh` the worktree directory is gone. If your shell was inside it, `cd` back to the main checkout before the next command.
 
@@ -77,6 +88,12 @@ A repo made from a template has no link back to it. `bash scripts/sync-template.
 
 `.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
 
+### 6. Check every pull request
+
+`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. New products get the file. The weekly sync does not copy `.github/`, so copy it into existing products once by hand.
+
+A failing check does not block a merge by itself. To make it binding, protect `main` in the repo's GitHub settings (**Settings → Branches** or **Rules**) and require the check named `check`.
+
 ## Layout
 
 ```
@@ -88,29 +105,31 @@ docs/DECISIONS.md      architecture decision log
 docs/GLOSSARY.md       project terms
 .claude/agents/        researcher, architect, tester, implementer, qa, documenter, reviewer, deployer
 .claude/skills/        triage, spec-writer, plan-tasks, bugfix-repro
-scripts/check.sh       template self-check
+scripts/check.sh       check the architecture and task files
 scripts/wt-new.sh      create worktree + branch for a task
-scripts/wt-done.sh     verify, merge, remove worktree
+scripts/wt-done.sh     check, verify, merge, remove worktree
 scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the scripts
+scripts/test-check.sh  offline tests for check.sh
 scripts/new-product.sh create a product repo from the template
 scripts/sync-template.sh  pull template updates into a product
 .factory/TEMPLATE      marker: still the template; new-project deletes it
-.github/workflows/     template-sync: weekly sync PR in products
+.github/workflows/     factory-check: checks on each PR; template-sync: weekly sync PR
 ```
 
 ## Checking the template itself
 
 ```
-bash scripts/check.sh                       # architecture under 250 words, every task has files: and verify:
-bash scripts/test-wt.sh new|done|drop|log|product|sync   # scripts, in throwaway repos
+bash scripts/check.sh                       # architecture under 250 words, task lines well formed
+bash scripts/test-check.sh                  # tests for check.sh
+bash scripts/test-wt.sh all                 # scripts, in throwaway repos
 ```
 
 ## Limits
 
 - Verify commands must run where the agent runs. Hardware-in-the-loop checks (a board on a bench, a drone) need their own gate, such as a simulator or a manual task marked as such.
 - `wt-done.sh` finds a task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
-- No time budget per task yet.
+- No time budget per task yet; only the commands `wt-done.sh` runs have a limit.
 - The attempt log is local to each checkout; it is not committed.
 
 ## Background

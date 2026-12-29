@@ -7,9 +7,17 @@ line=$(grep -E "^- \[.\] $id:" docs/TASKS.md || true)
 cmd=$(printf '%s\n' "$line" | sed -n 's/.*verify: `\([^`]*\)`.*/\1/p')
 [ -n "$cmd" ] || { echo "no verify command for $id" >&2; exit 1; }
 refuse() { printf '%s\t%s\tfail\n' "$(date +%s)" "$id" >> attempts.tsv; echo "$*" >&2; exit 1; }
-[ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || refuse "not on main"
+# main must stay on this commit and clean until the merge, or the result was not the one tested
+base=$(git rev-parse main)
+check_main() {
+  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || refuse "not on main"
+  [ -z "$(git status --porcelain --untracked-files=normal)" ] || refuse "main is dirty"
+  [ "$(git rev-parse main)" = "$base" ] || refuse "main moved during the check, run wt-done.sh $id again"
+}
+check_main
+[ "$(git -C "$wt" symbolic-ref -q HEAD)" = "refs/heads/task/$id" ] || refuse "$wt is not on task/$id"
 dirty=$(git -C "$wt" status --porcelain --untracked-files=normal) || refuse "no worktree for $id"
-[ -z "$dirty" ] || refuse "uncommitted files in $wt: $dirty"
+[ -z "$dirty" ] || refuse "uncommitted files in $wt (commit them, or delete leftovers of a failed check): $dirty"
 git -C "$wt" merge -q --no-edit main || { git -C "$wt" merge --abort || true; refuse "cannot merge main into task/$id"; }
 tested=$(git -C "$wt" rev-parse HEAD)
 # every changed file must match an entry of the task's files: list (set -f: no globbing here)
@@ -33,8 +41,10 @@ run() { (cd "$wt" && ${limit:+"$limit" "${VERIFY_TIMEOUT:-1800}"} bash -u -c "$1
 run "$cmd" || refuse "verify failed for $id"
 suite=$(git show main:CLAUDE.md 2>/dev/null | sed -n 's/^- Test: `\([^`]*\)`.*/\1/p')
 [ -z "$suite" ] || run "$suite" || refuse "Test: command failed for $id"
+[ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || refuse "the check changed tracked files in $wt"
 [ "$(git rev-parse "task/$id")" = "$tested" ] || refuse "task/$id is not the commit that was tested"
-git merge --no-ff -m "$id" "task/$id"
+check_main
+git merge --no-ff -m "$id" "task/$id" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
 git worktree remove --force "$wt"
 git branch -d "task/$id"
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv

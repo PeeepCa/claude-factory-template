@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope'
+  modes='new done drop log foreign sync gate scope moved'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -255,6 +255,16 @@ scope)
   ci T3
   refuse T3 "deletes unlisted file"
 
+  task T5 'renamed.txt' 'true'
+  git -C "$tmp/wt/T5" mv other.txt renamed.txt
+  ci T5
+  refuse T5 "renames unlisted file"
+
+  task T6 'žluť.txt' 'true'
+  echo x > "$tmp/wt/T6/žluť.txt"
+  ci T6
+  bash "$SRC/scripts/wt-done.sh" T6 || fail "listed file with accents refused"
+
   task T4 "$list" 'true'
   mkdir -p "$tmp/wt/T4/results/deep"
   echo a4 > "$tmp/wt/T4/a.txt"
@@ -263,6 +273,48 @@ scope)
   ci T4
   bash "$SRC/scripts/wt-done.sh" T4 || fail "listed files refused"
   [ -f results/deep/x.json ] || fail "listed files not merged"
+  ;;
+moved)
+  echo bad > a.txt
+  task T2 a.txt 'echo good > a.txt && grep -q good a.txt'
+  echo worse > "$tmp/wt/T2/a.txt"
+  ci T2
+  refuse T2 "check rewrites a tracked file"
+
+  # the check itself moves main, as a second wt-done.sh running at the same time would
+  task T3 b.txt "git -C $tmp/repo commit -q --allow-empty -m meanwhile"
+  touch "$tmp/wt/T3/b.txt"
+  ci T3
+  bash "$SRC/scripts/wt-done.sh" T3 && fail "main moved: accepted"
+  [ ! -e b.txt ] || fail "main moved: merged"
+  [ "$(fails T3)" -gt 0 ] || fail "main moved: no fail line"
+
+  task T4 c.txt "git -C $tmp/repo checkout -q -b switched"
+  touch "$tmp/wt/T4/c.txt"
+  ci T4
+  refuse T4 "main switched"
+  [ "$(git rev-parse switched)" = "$(git rev-parse main)" ] || fail "main switched: merged into the other branch"
+  git checkout -q main
+
+  task T5 d.txt 'true'
+  touch "$tmp/wt/T5/d.txt"
+  ci T5
+  echo half > half.txt
+  git add half.txt
+  refuse T5 "dirty main"
+  git reset -q
+  rm half.txt
+
+  git -C "$tmp/wt/T5" checkout -q -b elsewhere
+  git commit -q --allow-empty -m later
+  before=$(git -C "$tmp/wt/T5" rev-parse HEAD)
+  refuse T5 "worktree on another branch"
+  [ "$(git -C "$tmp/wt/T5" rev-parse HEAD)" = "$before" ] || fail "worktree on another branch: main merged into it"
+
+  git -C "$tmp/wt/T5" checkout -q task/T5
+  git config status.showUntrackedFiles no
+  touch "$tmp/wt/T5/new.txt"
+  refuse T5 "untracked file hidden by git config"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

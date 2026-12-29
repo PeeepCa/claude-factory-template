@@ -69,12 +69,14 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 
 `wt-done.sh` works like this:
 
-- It refuses when you are not on `main`, or when the worktree has uncommitted files.
+- It refuses when you are not on `main`, when `main` or the worktree has uncommitted files, or when the worktree is not on the task's branch.
 - It first merges `main` into the task branch.
-- It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs.
+- It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs (`*` also matches `/`).
 - It runs the task's verify command, then the `Test:` command from `CLAUDE.md`, if there is one.
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.
+- It refuses when `main` moved or a tracked file changed while the commands ran.
+- A command can still pass thanks to a file that git ignores. The GitHub check runs on a clean checkout, so it does not see such files.
 
 After `wt-done.sh` or `wt-drop.sh` the worktree directory is gone. If your shell was inside it, `cd` back to the main checkout before the next command.
 

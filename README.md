@@ -11,6 +11,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - **Worktree scripts** (`scripts/`): one task = one worktree = one branch, merged only if verify passes.
 - **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer cannot edit.
 - **Skills** (`.claude/skills/`): `triage`, `spec-writer`, `plan-tasks`, `bugfix-repro`.
+- **Account skills** (`.factory/skills/`): the text of `start-factory` (the front door), `new-project` and `existing-project`. The copy saved in your Claude account is the one that runs, so after a change here ask Claude to propose the new text for your account.
 - **Decisions and terms** (`docs/DECISIONS.md`, `docs/GLOSSARY.md`): the architect logs each decision and project term.
 - **Driver** (`docs/PROGRAM.md`): the loop an agent follows to work through the task list unattended.
 - **Attempt log** (`attempts.tsv`, gitignored): every pass, fail and drop.
@@ -26,7 +27,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 
 ### 1. Start a project
 
-The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. It refuses a repo that already has commits but no factory files. The skill then writes the three anchor files and deletes `.factory/TEMPLATE`. That marker means "still the template, not scaffolded yet".
+The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. It refuses a repo that already has commits but no factory files. The skill then writes the three anchor files and deletes `.factory/` and `docs/TASKS-DONE.md`. The marker `.factory/TEMPLATE` means "still the template, not scaffolded yet".
 
 By hand: on GitHub press **Use this template**, then clone your new repo. The template must be marked as a template repository in its settings for that button to appear.
 
@@ -34,10 +35,10 @@ By hand: on GitHub press **Use this template**, then clone your new repo. The te
 
 - `docs/ARCHITECTURE.md`: layout, components, data flow, constraints. Keep it under 250 words (`bash scripts/check.sh` enforces this).
 - `docs/TASKS.md`: your tasks, in the format below.
-- `docs/TASKS-DONE.md`: delete it; it holds the template's own finished tasks.
+- `docs/TASKS-DONE.md` and `.factory/`: delete them; they hold the template's own finished tasks, its marker and the account skills.
 - `CLAUDE.md`: keep the directives. Under **Project Constraints** keep the template's process lines and add yours. The constraints in `CLAUDE.md` and `docs/ARCHITECTURE.md` must stay identical.
 
-For an existing codebase, copy `scripts/`, `.claude/` and `docs/PROGRAM.md` into it, add `attempts.tsv` to its `.gitignore`, and derive the three anchor files from the code.
+For an existing codebase, use the `existing-project` skill. By hand: copy `scripts/`, `.claude/`, `.github/workflows/`, `docs/PROGRAM.md`, `docs/DECISIONS.md` and `docs/GLOSSARY.md` into it, add `attempts.tsv` to its `.gitignore`, and derive the three anchor files from the code.
 
 ### 2. Write a spec, then a plan
 
@@ -57,7 +58,7 @@ You approve the spec and the plan together, once. Claude then adds a line `Appro
 
 ### 3. Run the loop
 
-Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next unticked task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when nothing is left or after 3 drops in a row, and reports `attempts.tsv`.
+Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next approved task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when no approved task is left or after 3 drops in a row, and reports `attempts.tsv`.
 
 ### 4. Or run the steps yourself
 
@@ -124,7 +125,8 @@ scripts/test-wt.sh     offline tests for the scripts
 scripts/test-check.sh  offline tests for check.sh
 scripts/new-product.sh create a product repo from the template
 scripts/sync-template.sh  pull template updates into a product
-.factory/TEMPLATE      marker: still the template; new-project deletes it
+.factory/TEMPLATE      marker: still the template; new-project deletes .factory/
+.factory/skills/       text of the account skills
 .github/workflows/     factory-check: checks on each PR; template-sync: weekly sync PR
 ```
 

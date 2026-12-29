@@ -11,6 +11,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - **Worktree scripts** (`scripts/`): one task = one worktree = one branch, merged only if verify passes.
 - **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer cannot edit.
 - **Skills** (`.claude/skills/`): `triage`, `spec-writer`, `plan-tasks`, `bugfix-repro`.
+- **Account skills** (`.factory/skills/`): the text of `start-factory` (the front door), `new-project` and `existing-project`. The copy saved in your Claude account is the one that runs, so after a change here ask Claude to propose the new text for your account.
 - **Decisions and terms** (`docs/DECISIONS.md`, `docs/GLOSSARY.md`): the architect logs each decision and project term.
 - **Driver** (`docs/PROGRAM.md`): the loop an agent follows to work through the task list unattended.
 - **Attempt log** (`attempts.tsv`, gitignored): every pass, fail and drop.
@@ -26,49 +27,55 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 
 ### 1. Start a project
 
-The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. It refuses a repo that already has commits but no factory files. The skill then writes the three anchor files and deletes `.factory/TEMPLATE`. That marker means "still the template, not scaffolded yet".
+The quickest way: in a Claude thread, describe the product and use the `new-project` skill. It runs `bash scripts/new-product.sh <name>`, which creates the private repo `PeeepCa/<name>` from this template (or an empty repo plus a copy of the template files, if generating is refused), clones it, and can be rerun after the repo is attached to the thread. It refuses a repo that already has commits but no factory files. The skill then writes the three anchor files and deletes `.factory/` and `docs/TASKS-DONE.md`. The marker `.factory/TEMPLATE` means "still the template, not scaffolded yet".
 
 By hand: on GitHub press **Use this template**, then clone your new repo. The template must be marked as a template repository in its settings for that button to appear.
 
 `docs/ARCHITECTURE.md` and `docs/TASKS.md` describe the template itself. Replace them with your project's:
 
 - `docs/ARCHITECTURE.md`: layout, components, data flow, constraints. Keep it under 250 words (`bash scripts/check.sh` enforces this).
-- `docs/TASKS.md`: your tasks, in the format below.
+- `docs/TASKS.md`: your tasks, in the format below, starting at T1. Remove the template's tasks and `Approved:` lines.
+- `docs/TASKS-DONE.md` and `.factory/`: delete them; they hold the template's own finished tasks, its marker and the account skills.
 - `CLAUDE.md`: keep the directives. Under **Project Constraints** keep the template's process lines and add yours. The constraints in `CLAUDE.md` and `docs/ARCHITECTURE.md` must stay identical.
 
-For an existing codebase, copy `scripts/`, `.claude/` and `docs/PROGRAM.md` into it, add `attempts.tsv` to its `.gitignore`, and derive the three anchor files from the code.
+For an existing codebase, use the `existing-project` skill. By hand: copy `scripts/`, `.claude/`, `.github/workflows/`, `docs/PROGRAM.md`, `docs/DECISIONS.md` and `docs/GLOSSARY.md` into it, add `attempts.tsv` to its `.gitignore`, and derive the three anchor files from the code.
 
 ### 2. Write a spec, then a plan
 
-Ask Claude to use the `spec-writer` skill on your idea. It writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope. Approve it.
+Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope.
 
-Then use `plan-tasks`. It appends tasks to `docs/TASKS.md`, one line each:
+`plan-tasks` follows by itself. It appends tasks to `docs/TASKS.md`, one line each:
 
 ```
 - [ ] T3: <atomic task> | files: <every file it touches> | verify: `<exact command>` -> <expected result>
 ```
 
-`check.sh` also refuses open tasks that `wt-done.sh` cannot read, or that expect a bare number (`wt-done.sh` reads only the exit code).
+`check.sh` also refuses open tasks that `wt-done.sh` cannot read, or that expect a bare number (`wt-done.sh` reads only the exit code). It also refuses a task id used twice across `docs/TASKS.md` and `docs/TASKS-DONE.md`.
 
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
+You approve the spec and the plan together, once. Claude then adds a line `Approved: T3 to T9 (<date>)` to `docs/TASKS.md`, and the loop builds only those tasks. A deploy always needs a separate go-ahead.
+
 ### 3. Run the loop
 
-Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next unticked task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify, ticks the task and repeats. It stops when nothing is left or after 3 drops in a row, and reports `attempts.tsv`.
+Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next approved task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when no approved task is left or after 3 drops in a row, and reports `attempts.tsv`.
 
 ### 4. Or run the steps yourself
 
 Run these from the main checkout, on `main`, with a clean working tree:
 
 ```
-bash scripts/wt-new.sh T3     # creates ../wt/T3 on branch task/T3
-# ...work inside ../wt/T3 and commit when the task's verify command passes...
-bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges only on pass, removes the worktree
+bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
+# ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
+bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges and ticks only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
 
+`<repo>` is the name of the checkout's folder, so products side by side do not share worktrees.
+
 `wt-done.sh` works like this:
 
+- It takes only an open task (`- [ ]`).
 - It refuses when you are not on `main`, when `main` or the worktree has uncommitted files, or when the worktree is not on the task's branch.
 - It first merges `main` into the task branch.
 - It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs (`*` also matches `/`).
@@ -76,17 +83,19 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.
 - It refuses when `main` moved or a tracked file changed while the commands ran.
+- After the checks it ticks the task and moves every ticked line from `docs/TASKS.md` to `docs/TASKS-DONE.md`, so work and tick reach `main` in one merge.
+- The merge commit message records `Earlier-Attempts: <n>`, the failed and dropped runs of this task in `attempts.tsv`.
 - A command can still pass thanks to a file that git ignores. The GitHub check runs on a clean checkout, so it does not see such files.
 
 After `wt-done.sh` or `wt-drop.sh` the worktree directory is gone. If your shell was inside it, `cd` back to the main checkout before the next command.
 
-Then tick the task (`- [x]`) in `docs/TASKS.md` on `main` and commit. Only `main` edits that file, so parallel branches never conflict on it.
+Agents never edit `docs/TASKS.md` or `docs/TASKS-DONE.md` in a worktree, so parallel branches never conflict on them.
 
 Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, then the smallest fix.
 
 ### 5. Keep products up to date with the template
 
-A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging.
+A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging. Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
 
 `.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
 
@@ -102,6 +111,7 @@ A failing check does not block a merge by itself. To make it binding, protect `m
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
 docs/TASKS.md          atomic tasks, each with files + verify command
+docs/TASKS-DONE.md     finished tasks, moved there by wt-done.sh
 docs/PROGRAM.md        loop an agent runs unattended
 docs/DECISIONS.md      architecture decision log
 docs/GLOSSARY.md       project terms
@@ -115,7 +125,8 @@ scripts/test-wt.sh     offline tests for the scripts
 scripts/test-check.sh  offline tests for check.sh
 scripts/new-product.sh create a product repo from the template
 scripts/sync-template.sh  pull template updates into a product
-.factory/TEMPLATE      marker: still the template; new-project deletes it
+.factory/TEMPLATE      marker: still the template; new-project deletes .factory/
+.factory/skills/       text of the account skills
 .github/workflows/     factory-check: checks on each PR; template-sync: weekly sync PR
 ```
 
@@ -130,7 +141,7 @@ bash scripts/test-wt.sh all                 # scripts, in throwaway repos
 ## Limits
 
 - Verify commands must run where the agent runs. Hardware-in-the-loop checks (a board on a bench, a drone) need their own gate, such as a simulator or a manual task marked as such.
-- `wt-done.sh` finds a task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
+- `wt-done.sh` finds an open task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
 - No time budget per task yet; only the commands `wt-done.sh` runs have a limit.
 - The attempt log is local to each checkout; it is not committed.
 

@@ -4,16 +4,17 @@
 ```
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
-docs/TASKS.md          atomic tasks with files + verify
+docs/TASKS.md          open tasks with files + verify
+docs/TASKS-DONE.md     finished tasks
 docs/PROGRAM.md        loop an agent runs unattended
 .claude/agents/        agent roles
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
 scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
 scripts/test-wt.sh     offline script tests
-scripts/new-product.sh create a product repo from the template
+scripts/new-product.sh create a product repo
 scripts/sync-template.sh  pull template updates into a product
-.factory/TEMPLATE      marker; new-project deletes it in products
+.factory/              marker, account skills; new-project deletes it
 ```
 
 ## Core components
@@ -30,7 +31,7 @@ idea -> triage -> researcher -> spec-writer -> plan-tasks (approved) -> wt-new -
 ## Constraints
 - Bash and git only; no other dependencies.
 - Git 2.5+ (worktrees).
-- Task IDs are `T<n>`; branches are `task/T<n>`; worktrees live in `../wt/`.
+- Task IDs are `T<n>`; branches are `task/T<n>`; worktrees live in `../wt/<repo>/`.
 - Task lines read `- [ ] T<n>: <task> | files: <paths> | verify: `<cmd>` -> <expected>`; `wt-done.sh` finds them by `T<n>:`.
 - Git `user.name` and `user.email` must be set (`wt-done.sh` makes a merge commit).
 - Tasks whose `files:` lists overlap never run in parallel.

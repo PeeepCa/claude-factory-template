@@ -414,23 +414,32 @@ tick)
   for i in 3 31; do [ "$(grep -ac "^- \[x\] T$i:" docs/TASKS-DONE.md)" = 1 ] || fail "T$i not archived"; done
   [ "$(grep -ac '^- \[ \] T30:' docs/TASKS.md)" = 1 ] || fail "open task with an odd byte lost"
 
-  # the commit is refused by a hook while someone edits main
+  # the merge is refused by a hook while someone edits main
+  echo text > again.md
+  git add again.md
+  git commit -q -m again
   task T4 four.txt 'true'
   touch "$tmp/wt/repo/T4/four.txt"
   ci T4
   mkdir -p .git/hooks
-  printf '#!/bin/sh\necho note >> "%s"\nexit 1\n' "$tmp/repo/again.md" > .git/hooks/pre-commit
-  echo text > again.md
-  git add again.md
-  git commit -q --no-verify -m again
-  chmod +x .git/hooks/pre-commit
-  refuse T4 "commit hook fails"
-  grep -q note again.md || fail "commit hook fails: edit on main lost"
-  git rev-parse -q --verify MERGE_HEAD >/dev/null && fail "commit hook fails: main half merged"
+  printf '#!/bin/sh\necho note >> "%s"\nexit 1\n' "$tmp/repo/again.md" > .git/hooks/pre-merge-commit
+  chmod +x .git/hooks/pre-merge-commit
+  refuse T4 "merge hook fails"
+  grep -q note again.md || fail "merge hook fails: edit on main lost"
+  git rev-parse -q --verify MERGE_HEAD >/dev/null && fail "merge hook fails: main half merged"
   git checkout -q again.md
-  [ -z "$(git status --porcelain)" ] || fail "commit hook fails: main not clean"
-  rm .git/hooks/pre-commit
+  [ -z "$(git status --porcelain)" ] || fail "merge hook fails: main not clean"
+  rm .git/hooks/pre-merge-commit
+
+  # the tick runs no commit hook (it could change or slow down what was tested), and needs no visible archive
+  git rm -q docs/TASKS-DONE.md
+  echo docs/TASKS-DONE.md >> .gitignore
+  git commit -q -am 'ignore the archive'
+  printf '#!/bin/sh\necho hook >> four.txt\ngit add four.txt\n' > .git/hooks/pre-commit
+  chmod +x .git/hooks/pre-commit
   merged T4 1
+  [ ! -s four.txt ] || fail "content added after the check was merged"
+  archived '- [x] T4: x | files: four.txt | verify: `true` -> exit 0'
   ;;
 *) fail "unknown mode $mode" ;;
 esac

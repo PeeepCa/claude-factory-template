@@ -9,13 +9,7 @@ cmd=$(printf '%s\n' "$line" | sed -n 's/.*verify: `\([^`]*\)`.*/\1/p')
 ! grep -qs "^- \[x\] $id:" docs/TASKS-DONE.md || { echo "$id is already in docs/TASKS-DONE.md, ids are never reused" >&2; exit 1; }
 # failed and dropped runs before this one, for the merge commit message
 n=$(grep -cE "$(printf '\t%s\t(fail|drop)$' "$id")" attempts.tsv 2>/dev/null || true)
-undo= # the commit to put the task branch back on, once it has been ticked
-refuse() {
-  [ -z "$undo" ] || git -C "$wt" reset -q --merge "$undo" || true
-  printf '%s\t%s\tfail\n' "$(date +%s)" "$id" >> attempts.tsv
-  echo "$*" >&2
-  exit 1
-}
+refuse() { printf '%s\t%s\tfail\n' "$(date +%s)" "$id" >> attempts.tsv; echo "$*" >&2; exit 1; }
 # main must stay on this commit and clean until the merge, or the result was not the one tested
 base=$(git rev-parse main)
 check_main() {
@@ -52,19 +46,25 @@ suite=$(git show main:CLAUDE.md 2>/dev/null | sed -n 's/^- Test: `\([^`]*\)`.*/\
 [ -z "$suite" ] || run "$suite" || refuse "Test: command failed for $id"
 [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || refuse "the check changed tracked files in $wt"
 [ "$(git rev-parse "task/$id")" = "$tested" ] || refuse "task/$id is not the commit that was tested"
-# tick on the task branch, so work and tick reach main in one merge
-archive() (
-  cd "$wt" && export LC_ALL=C || exit 1
-  tasks=$(sed "s/^- \[ \] $id:/- [x] $id:/" docs/TASKS.md) || exit 1
-  { [ -z "$(tail -c1 docs/TASKS-DONE.md 2>/dev/null)" ] || echo >> docs/TASKS-DONE.md; } &&
-    printf '%s\n' "$tasks" | grep '^- \[x\]' >> docs/TASKS-DONE.md &&
-    { printf '%s\n' "$tasks" | grep -v '^- \[x\]' > docs/TASKS.md || [ $? = 1 ]; } &&
-    git add docs/TASKS.md docs/TASKS-DONE.md && git commit -q -m "Tick $id"
+# print a commit on top of the tested one that ticks the task and archives every ticked line;
+# it is built outside any worktree, so no hook and nobody's edits get into it
+tick() (
+  tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT || exit 1
+  export LC_ALL=C GIT_INDEX_FILE="$tmp/index"
+  put() { blob=$(printf '%s\n' "${@:2}" | git hash-object -w --stdin) && git update-index --add --cacheinfo "100644,$blob,$1"; }
+  tasks=$(git show "$tested:docs/TASKS.md" | sed "s/^- \[ \] $id:/- [x] $id:/") &&
+    finished=$(printf '%s\n' "$tasks" | grep '^- \[x\]') &&
+    open=$(printf '%s\n' "$tasks" | grep -v '^- \[x\]' || true) &&
+    archive=$(git show "$tested:docs/TASKS-DONE.md" 2>/dev/null || true) &&
+    git read-tree "$tested" &&
+    put docs/TASKS.md "$open" &&
+    put docs/TASKS-DONE.md ${archive:+"$archive"} "$finished" &&
+    tree=$(git write-tree) &&
+    git commit-tree -p "$tested" -m "Tick $id" "$tree"
 )
-undo=$tested
-archive || refuse "cannot tick $id"
+ticked=$(tick) || refuse "cannot tick $id"
 check_main
-git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "task/$id" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
+git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "$ticked" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
 git worktree remove --force "$wt"
 git branch -d "task/$id"
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv

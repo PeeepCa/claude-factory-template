@@ -95,7 +95,14 @@ Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, th
 
 ### 5. Keep products up to date with the template
 
-A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging. Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
+A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) merges what changed in the template's `scripts/`, `.claude/` and `docs/PROGRAM.md` since the last sync into a branch `template-sync/<sha>`, or prints `up to date`.
+
+- Your own edits to those files stay, and a file you deleted stays deleted. A file deleted or renamed in the template is deleted or renamed here too.
+- If both sides changed the same lines, it stops with the clashing files on the sync branch and says how to go on.
+- The template commit of the last sync is in `.factory/base`. If that file is missing, the script finds the commit from the product's history. If it cannot, it asks you to write the commit's full id there.
+- It never changes workflow files or `CLAUDE.md`. The commit message says which workflow files differ from the template's and shows what the template changed in its own `CLAUDE.md`.
+
+Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
 
 `.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
 
@@ -127,6 +134,7 @@ scripts/new-product.sh create a product repo from the template
 scripts/sync-template.sh  pull template updates into a product
 .factory/TEMPLATE      marker: still the template; new-project deletes .factory/
 .factory/skills/       text of the account skills
+.factory/base          products only: template commit of the last sync
 .github/workflows/     factory-check: checks on each PR; template-sync: weekly sync PR
 ```
 

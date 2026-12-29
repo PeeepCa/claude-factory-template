@@ -247,6 +247,14 @@ sync)
   git branch --show-current | grep -q '^template-sync/' || fail "clash: not on the sync branch"
   [ "$(git rev-parse HEAD)" = "$main" ] && [ "$(git rev-parse main)" = "$main" ] || fail "clash: something committed"
   grep -q '^<<<<<<<' scripts/t-edit.sh || fail "clash: no conflict markers"
+  # the way to go on that stderr names
+  change scripts/t-edit.sh 1 'both'
+  sed '/^[<=>]\{7\}/d' scripts/t-edit.sh > "$tmp/edit"
+  cp "$tmp/edit" scripts/t-edit.sh
+  git add -A
+  git commit -q --no-edit || fail "clash: cannot commit the fix"
+  git log -1 --format=%s | grep -q '^Sync from template ' || fail "clash: wrong message after the fix"
+  [ "$(git show HEAD:.factory/base)" = "$(git -C "$tpl" rev-parse HEAD)" ] || fail "clash: wrong base after the fix"
 
   product "$tmp/unknown"
   change "$tmp/unknown/scripts/t-edit.sh" 5 'edited before the first commit'
@@ -256,6 +264,17 @@ sync)
   [ "$rc" = 1 ] || fail "no base found: exit $rc, expected 1"
   grep -qF .factory/base "$tmp/err" || fail "no base found: stderr does not name .factory/base"
   stayed "no base found"
+
+  product "$tmp/noname"
+  save "$tmp/noname" 'first commit'
+  cd "$tmp/noname"
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  rc=0
+  env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL HOME="$tmp" GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true bash "$SRC/scripts/sync-template.sh" 2>/dev/null || rc=$?
+  [ "$rc" != 0 ] || fail "no git identity: accepted"
+  stayed "no git identity"
 
   mkdir .factory
   touch .factory/TEMPLATE

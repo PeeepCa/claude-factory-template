@@ -399,6 +399,38 @@ tick)
   cp "$tmp/ticked" docs/TASKS.md
   git commit -q -am 'tick T2'
   not_open T2 "ticked task"
+
+  # an archive without a final newline, and lines with a byte that is not UTF-8
+  printf '# Done' > docs/TASKS-DONE.md
+  printf -- '- [ ] T30: Pr\374fung | files: c | verify: `true` -> exit 0\n' >> docs/TASKS.md
+  printf -- '- [x] T31: Pr\374fung | files: c | verify: `true` -> exit 0\n' >> docs/TASKS.md
+  task T3 three.txt 'true'
+  touch "$tmp/wt/repo/T3/three.txt"
+  ci T3
+  export LC_ALL=C.UTF-8
+  merged T3 0
+  unset LC_ALL
+  [ "$(sed -n 1p docs/TASKS-DONE.md)" = '# Done' ] || fail "archive without final newline: line joined"
+  for i in 3 31; do [ "$(grep -ac "^- \[x\] T$i:" docs/TASKS-DONE.md)" = 1 ] || fail "T$i not archived"; done
+  [ "$(grep -ac '^- \[ \] T30:' docs/TASKS.md)" = 1 ] || fail "open task with an odd byte lost"
+
+  # the commit is refused by a hook while someone edits main
+  task T4 four.txt 'true'
+  touch "$tmp/wt/repo/T4/four.txt"
+  ci T4
+  mkdir -p .git/hooks
+  printf '#!/bin/sh\necho note >> "%s"\nexit 1\n' "$tmp/repo/again.md" > .git/hooks/pre-commit
+  echo text > again.md
+  git add again.md
+  git commit -q --no-verify -m again
+  chmod +x .git/hooks/pre-commit
+  refuse T4 "commit hook fails"
+  grep -q note again.md || fail "commit hook fails: edit on main lost"
+  git rev-parse -q --verify MERGE_HEAD >/dev/null && fail "commit hook fails: main half merged"
+  git checkout -q again.md
+  [ -z "$(git status --porcelain)" ] || fail "commit hook fails: main not clean"
+  rm .git/hooks/pre-commit
+  merged T4 1
   ;;
 *) fail "unknown mode $mode" ;;
 esac

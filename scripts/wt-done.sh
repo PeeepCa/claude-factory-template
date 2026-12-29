@@ -9,7 +9,13 @@ cmd=$(printf '%s\n' "$line" | sed -n 's/.*verify: `\([^`]*\)`.*/\1/p')
 ! grep -qs "^- \[x\] $id:" docs/TASKS-DONE.md || { echo "$id is already in docs/TASKS-DONE.md, ids are never reused" >&2; exit 1; }
 # failed and dropped runs before this one, for the merge commit message
 n=$(grep -cE "$(printf '\t%s\t(fail|drop)$' "$id")" attempts.tsv 2>/dev/null || true)
-refuse() { printf '%s\t%s\tfail\n' "$(date +%s)" "$id" >> attempts.tsv; echo "$*" >&2; exit 1; }
+undo= # the commit to put the task branch back on, once it has been ticked
+refuse() {
+  [ -z "$undo" ] || git -C "$wt" reset -q --merge "$undo" || true
+  printf '%s\t%s\tfail\n' "$(date +%s)" "$id" >> attempts.tsv
+  echo "$*" >&2
+  exit 1
+}
 # main must stay on this commit and clean until the merge, or the result was not the one tested
 base=$(git rev-parse main)
 check_main() {
@@ -46,22 +52,19 @@ suite=$(git show main:CLAUDE.md 2>/dev/null | sed -n 's/^- Test: `\([^`]*\)`.*/\
 [ -z "$suite" ] || run "$suite" || refuse "Test: command failed for $id"
 [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || refuse "the check changed tracked files in $wt"
 [ "$(git rev-parse "task/$id")" = "$tested" ] || refuse "task/$id is not the commit that was tested"
-check_main
-# tick inside the merge commit, so a merged task is never left open
-archive() {
-  local tasks
-  tasks=$(sed "s/^- \[ \] $id:/- [x] $id:/" docs/TASKS.md) &&
+# tick on the task branch, so work and tick reach main in one merge
+archive() (
+  cd "$wt" && export LC_ALL=C || exit 1
+  tasks=$(sed "s/^- \[ \] $id:/- [x] $id:/" docs/TASKS.md) || exit 1
+  { [ -z "$(tail -c1 docs/TASKS-DONE.md 2>/dev/null)" ] || echo >> docs/TASKS-DONE.md; } &&
     printf '%s\n' "$tasks" | grep '^- \[x\]' >> docs/TASKS-DONE.md &&
     { printf '%s\n' "$tasks" | grep -v '^- \[x\]' > docs/TASKS.md || [ $? = 1 ]; } &&
-    git add docs/TASKS.md docs/TASKS-DONE.md
-}
-git merge -q --no-ff --no-commit "task/$id" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
-# reset: a branch with no new commits leaves no merge to abort (main was clean above)
-if ! { archive && git commit -q -m "$id" -m "Earlier-Attempts: ${n:-0}"; }; then
-  git merge --abort || true
-  git reset -q --hard
-  refuse "cannot merge task/$id into main"
-fi
+    git add docs/TASKS.md docs/TASKS-DONE.md && git commit -q -m "Tick $id"
+)
+undo=$tested
+archive || refuse "cannot tick $id"
+check_main
+git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "task/$id" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
 git worktree remove --force "$wt"
 git branch -d "task/$id"
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv

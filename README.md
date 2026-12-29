@@ -80,13 +80,13 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.
 - It refuses when `main` moved or a tracked file changed while the commands ran.
-- The merge commit also ticks the task and moves every ticked line from `docs/TASKS.md` to `docs/TASKS-DONE.md`.
+- After the checks it ticks the task on the task branch and moves every ticked line from `docs/TASKS.md` to `docs/TASKS-DONE.md`, so work and tick reach `main` in one merge.
 - The merge commit message records `Earlier-Attempts: <n>`, the failed and dropped runs of this task in `attempts.tsv`.
 - A command can still pass thanks to a file that git ignores. The GitHub check runs on a clean checkout, so it does not see such files.
 
 After `wt-done.sh` or `wt-drop.sh` the worktree directory is gone. If your shell was inside it, `cd` back to the main checkout before the next command.
 
-Only `main` edits that file, so parallel branches never conflict on it.
+Agents never edit `docs/TASKS.md` or `docs/TASKS-DONE.md` in a worktree, so parallel branches never conflict on them.
 
 Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, then the smallest fix.
 

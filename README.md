@@ -90,9 +90,9 @@ A repo made from a template has no link back to it. `bash scripts/sync-template.
 
 ### 6. Check every pull request
 
-`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. New products get the file. The weekly sync does not copy `.github/`, so copy it into existing products once by hand.
+`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. New products get the file. The weekly sync does not copy `.github/`, so in an existing product merge the template sync first (it brings the scripts the check runs), then copy the file once by hand. On a sync PR, GitHub starts the check only after you press **Approve workflows to run**.
 
-A failing check does not block a merge by itself. To make it binding, protect `main` in the repo's GitHub settings (**Settings → Branches** or **Rules**) and require the check named `check`.
+A failing check does not block a merge by itself. To make it binding, protect `main` in the repo's GitHub settings (**Settings → Branches** or **Rules**) and require the check named `check`. In a private repo this needs a paid GitHub plan.
 
 ## Layout
 

@@ -25,7 +25,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 git init -q -b main "$tmp/repo"
 cd "$tmp/repo"
 mkdir docs
-cp "$SRC/.gitignore" .
+echo attempts.tsv > .gitignore
 printf -- '- [ ] T1: x | files: done.txt | verify: `test -f done.txt` -> exit 0\n' > docs/TASKS.md
 git add -A
 git commit -q -m init
@@ -38,7 +38,7 @@ task() {
   bash "$SRC/scripts/wt-new.sh" "$1"
 }
 ci() { git -C "$tmp/wt/$1" add -A; git -C "$tmp/wt/$1" commit -q -m "$1"; }
-fails() { cat attempts.tsv 2>/dev/null | grep -c "$(printf '\t%s\tfail' "$1")" || true; }
+fails() { touch attempts.tsv; grep -c "$(printf '\t%s\tfail' "$1")" attempts.tsv || true; }
 # refuse <id> <case>: wt-done.sh must fail, leave main and the worktree, and log it
 refuse() {
   local main n

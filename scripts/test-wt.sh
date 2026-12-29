@@ -201,6 +201,7 @@ gate)
   touch "$tmp/wt/T11/f.txt"
   ci T11
   git -C "$tmp/wt/T11" checkout -q -b elsewhere
+  git -C "$tmp/wt/T11" commit -q --allow-empty -m elsewhere
   refuse T11 "worktree on another branch"
 
   task T12 g.txt 'git commit -q --allow-empty -m sneaky'

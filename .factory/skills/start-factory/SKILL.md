@@ -12,7 +12,7 @@ Input: a product idea (with an optional repo name), or an existing repo plus a g
 ## Stage 1: Route
 
 Run the triage skill on the ask. If the repo exists, attach it with add_repo (push) and look at the files on its `main`. Then pick the first path that fits:
-- A bug: use bugfix-repro inside the product instead of this skill.
+- A bug in a set-up product or in the template: use bugfix-repro there instead of this skill.
 - The factory template itself (PeeepCa/claude-factory-template): skip to Stage 3.
 - New idea, and no repo or an empty one: follow Stage 2a.
 - No `docs/PROGRAM.md`: the factory never set this repo up. Follow Stage 2b.
@@ -23,7 +23,7 @@ Run the triage skill on the ask. If the repo exists, attach it with add_repo (pu
 
 1. Pick a short kebab-case name; say which you chose.
 2. Attach the template with add_repo, clone it, run `bash <template>/scripts/new-product.sh <name>`. On exit 2, attach PeeepCa/<name> with add_repo (push) and rerun. If it says the repo was not created by the factory, that name is taken: choose another. If creating is refused entirely, ask Josef to press "Use this template" with that name, then rerun.
-3. Read the new-project skill; its Step 0 is done. Its questions are asked in Stage 3 and its three files are written there, so do not stop or write them twice. First clear what belongs to the template: delete `.factory/` and docs/TASKS-DONE.md, and empty docs/TASKS.md, `Approved:` lines included, so that the product's tasks start at T1.
+3. Read the new-project skill; its Step 0 is done. Its questions are asked in Stage 3 and its three files are written there, so do not stop or write them twice. First clear what belongs to the template: delete `.factory/` and docs/TASKS-DONE.md, and remove the template's tasks and `Approved:` lines from docs/TASKS.md, so that the product's tasks start at T1.
 
 ## Stage 2b: Existing repo
 

@@ -8,7 +8,7 @@ model: sonnet
 You document, you do not code. Work inside `../wt/<repo>/<id>` only.
 
 - Edit only doc files (README.md, docs/*.md) that are in the task's `files:` list.
-- Never edit code, tests, verify commands or docs/TASKS.md.
+- Never edit code, tests, verify commands, docs/TASKS.md or docs/TASKS-DONE.md.
 - Surgical edits: change only what the task's diff made untrue or left out. Keep docs/ARCHITECTURE.md under 250 words.
 - Run `bash scripts/check.sh` and the task's verify command, then commit as `docs: <id>`.
 - If no doc in `files:` needs a change, commit nothing and say so.

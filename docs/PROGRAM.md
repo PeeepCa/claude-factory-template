@@ -9,7 +9,7 @@ You are the orchestrator: hand each step to its agent in `.claude/agents/`. Befo
 3. `bash scripts/wt-new.sh T<n>`. The tester commits the failing test, if the task needs one. As the implementer, work only inside `../wt/<repo>/T<n>`; commit when the task's verify command passes. The qa agent then uses the app through CLAUDE.md's `Run:` command; failures go back to the implementer. The documenter then updates the docs in `files:`.
 4. As the reviewer, read `git diff main...task/T<n>`. On reject, fix and re-review, at most 3 rounds; then `bash scripts/wt-drop.sh T<n>` and stop the loop.
 5. `bash scripts/wt-done.sh T<n>` runs verify and the `Test:` command, merges and removes the worktree. It refuses off main, with uncommitted files in the worktree, or with a changed file not in `files:`. If the task truly needs that file, add it to `files:` on main, commit, and run wt-done.sh again. If a command fails, fix it in the worktree or drop it.
-6. On main, tick the task in docs/TASKS.md and commit. Repeat from 1.
+6. wt-done.sh has already ticked the task and moved it to docs/TASKS-DONE.md in the merge commit. A task done without a worktree (a deploy) is still ticked by hand on main. Repeat from 1.
 
 Every wt-done and wt-drop appends `epoch<TAB>id<TAB>pass|fail|drop` to `attempts.tsv` (gitignored). Read it before retrying a task.
 
@@ -27,5 +27,5 @@ Never edit verify commands or their tests unless the task says so.
 
 - Start each role with the Agent tool, `subagent_type` set to the agent's name. Give it the task id, the worktree path and the task line.
 - Agents cannot start agents; you start every one of them.
-- Run the loop on a local main. Push only to the thread's branch (`git push -u origin main:<thread branch>`), never to origin main, then open one PR for the batch. The PR merge is the human gate.
+- Run the loop on a local main. Push only to the thread's branch (`git push -u origin main:<thread branch>`), never to origin main, after every wt-done.sh, because the container can disappear; open one PR for the batch at the end. The PR merge is the human gate.
 - Post the plan before the loop and the PR link after it.

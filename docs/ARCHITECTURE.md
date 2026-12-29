@@ -4,14 +4,15 @@
 ```
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
-docs/TASKS.md          atomic tasks with files + verify
+docs/TASKS.md          open tasks with files + verify
+docs/TASKS-DONE.md     finished tasks
 docs/PROGRAM.md        loop an agent runs unattended
 .claude/agents/        agent roles
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
 scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
 scripts/test-wt.sh     offline script tests
-scripts/new-product.sh create a product repo from the template
+scripts/new-product.sh create a product repo
 scripts/sync-template.sh  pull template updates into a product
 .factory/TEMPLATE      marker; new-project deletes it in products
 ```

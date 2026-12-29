@@ -1,18 +1,54 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|all}
+if [ "$mode" = all ]; then
+  logs=$(mktemp -d)
+  trap 'rm -rf "$logs"' EXIT
+  modes='new done drop log foreign sync gate scope moved'
+  # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
+  if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
+  pids=
+  for m in $modes; do
+    bash "$SRC/scripts/test-wt.sh" "$m" >"$logs/$m" 2>&1 &
+    pids="$pids $m:$!"
+  done
+  rc=0
+  for p in $pids; do
+    if wait "${p#*:}"; then echo "PASS ${p%:*}"; else echo "FAIL ${p%:*}"; cat "$logs/${p%:*}"; rc=1; fi
+  done
+  exit "$rc"
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git init -q -b main "$tmp/repo"
 cd "$tmp/repo"
 mkdir docs
-cp "$SRC/.gitignore" .
+echo attempts.tsv > .gitignore
 printf -- '- [ ] T1: x | files: done.txt | verify: `test -f done.txt` -> exit 0\n' > docs/TASKS.md
 git add -A
 git commit -q -m init
 fail() { echo "FAIL: $*"; exit 1; }
+# task <id> <files> <verify>: add the task line on main and open its worktree
+task() {
+  printf -- '- [ ] %s: x | files: %s | verify: `%s` -> exit 0\n' "$1" "$2" "$3" >> docs/TASKS.md
+  git add -A
+  git commit -q -m "add $1"
+  bash "$SRC/scripts/wt-new.sh" "$1"
+}
+ci() { git -C "$tmp/wt/$1" add -A; git -C "$tmp/wt/$1" commit -q -m "$1"; }
+fails() { touch attempts.tsv; grep -c "$(printf '\t%s\tfail' "$1")" attempts.tsv || true; }
+# refuse <id> <case>: wt-done.sh must fail, leave main and the worktree, and log it
+refuse() {
+  local main n
+  main=$(git rev-parse main)
+  n=$(fails "$1")
+  bash "$SRC/scripts/wt-done.sh" "$1" >"$tmp/out" 2>&1 && fail "$2: accepted"
+  [ "$(git rev-parse main)" = "$main" ] || fail "$2: main changed"
+  [ -d "$tmp/wt/$1" ] || fail "$2: worktree removed"
+  [ "$(fails "$1")" -gt "$n" ] || fail "$2: no fail line"
+}
 case $mode in
 new)
   bash "$SRC/scripts/wt-new.sh" T1
@@ -69,13 +105,43 @@ EOF
   chmod +x "$tmp/bin/gh"
   export FACTORY_REMOTE_BASE="$tmp/remote" PATH="$tmp/bin:$PATH"
   bash "$SRC/scripts/new-product.sh" demo "$tmp/demo"
-  for f in scripts/wt-new.sh .claude/agents/implementer.md docs/PROGRAM.md .factory/TEMPLATE .gitignore; do
+  for f in scripts/wt-new.sh .claude/agents/implementer.md docs/PROGRAM.md .factory/TEMPLATE .gitignore .github/workflows/template-sync.yml; do
     [ -f "$tmp/demo/$f" ] || fail "missing $f"
   done
   git -C "$tmp/remote/demo.git" rev-parse -q --verify main >/dev/null || fail "not pushed"
   rm -rf "$tmp/demo"
   bash "$SRC/scripts/new-product.sh" demo "$tmp/demo" || fail "rerun failed"
   [ "$(git -C "$tmp/remote/demo.git" rev-list --count main)" = 1 ] || fail "rerun committed again"
+  ;;
+foreign)
+  mkdir "$tmp/bin" "$tmp/remote"
+  cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: only the existing legacy repo is found
+case "$*" in
+  "api repos/PeeepCa/legacy") ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$tmp/bin/gh"
+  export FACTORY_REMOTE_BASE="$tmp/remote" PATH="$tmp/bin:$PATH"
+  git init -q -b main "$tmp/legacy"
+  mkdir "$tmp/legacy/scripts"
+  echo '*.log' > "$tmp/legacy/.gitignore"
+  echo 'echo mine' > "$tmp/legacy/scripts/check.sh"
+  git -C "$tmp/legacy" add -A
+  git -C "$tmp/legacy" commit -q -m legacy
+  bare="$tmp/remote/legacy.git"
+  # branch main, then only develop with HEAD still pointing at main
+  for branch in main develop; do
+    rm -rf "$bare" "$tmp/out"
+    git init -q --bare -b main "$bare"
+    git -C "$tmp/legacy" push -q "$bare" "main:$branch"
+    before=$(git -C "$bare" for-each-ref)
+    bash "$SRC/scripts/new-product.sh" legacy "$tmp/out" && fail "$branch repo accepted"
+    [ "$(git -C "$bare" for-each-ref)" = "$before" ] || fail "$branch repo changed"
+    [ ! -e "$tmp/out" ] || fail "$branch clone left behind"
+  done
   ;;
 sync)
   git init -q -b main "$tmp/tpl"
@@ -98,6 +164,157 @@ sync)
   git branch --show-current | grep -q '^template-sync/' || fail "no sync branch"
   tail -1 docs/PROGRAM.md | grep -q extra || fail "change not synced"
   [ -f mine.txt ] || fail "product file lost"
+  ;;
+gate)
+  task T2 a.txt 'grep -q good a.txt'
+  echo bad > "$tmp/wt/T2/a.txt"
+  ci T2
+  echo good > "$tmp/wt/T2/a.txt"
+  refuse T2 "uncommitted fix"
+
+  task T3 b.txt 'test -f b.txt'
+  touch "$tmp/wt/T3/b.txt"
+  ci T3
+  git checkout -q -b other
+  refuse T3 "not on main"
+  git checkout -q main
+
+  echo 'old() { :; }' > lib.sh
+  task T4 lib.sh 'grep -q new lib.sh'
+  task T5 app.sh 'bash app.sh'
+  echo 'new() { :; }' > "$tmp/wt/T4/lib.sh"
+  ci T4
+  printf '. ./lib.sh\nold\n' > "$tmp/wt/T5/app.sh"
+  ci T5
+  bash "$SRC/scripts/wt-done.sh" T4
+  refuse T5 "broken after merging main"
+
+  task T6 c.txt 'true'
+  echo theirs > "$tmp/wt/T6/c.txt"
+  ci T6
+  echo ours > c.txt
+  git add c.txt
+  git commit -q -m ours
+  refuse T6 "conflict"
+  git -C "$tmp/wt/T6" rev-parse -q --verify MERGE_HEAD >/dev/null && fail "conflict: merge left in worktree"
+  git rev-parse -q --verify MERGE_HEAD >/dev/null && fail "conflict: merge left in main"
+
+  echo '- Test: `test ! -f broken.txt` (some note)' > CLAUDE.md
+  task T7 broken.txt 'test -f broken.txt'
+  touch "$tmp/wt/T7/broken.txt"
+  ci T7
+  refuse T7 "failing Test: command"
+
+  if command -v timeout >/dev/null || command -v gtimeout >/dev/null; then
+    task T8 d.txt 'sleep 5'
+    touch "$tmp/wt/T8/d.txt"
+    ci T8
+    export VERIFY_TIMEOUT=1
+    refuse T8 "timeout"
+    unset VERIFY_TIMEOUT
+  fi
+
+  task T11 f.txt 'true'
+  touch "$tmp/wt/T11/f.txt"
+  ci T11
+  git -C "$tmp/wt/T11" checkout -q -b elsewhere
+  git -C "$tmp/wt/T11" commit -q --allow-empty -m elsewhere
+  refuse T11 "worktree on another branch"
+
+  task T12 g.txt 'git commit -q --allow-empty -m sneaky'
+  touch "$tmp/wt/T12/g.txt"
+  ci T12
+  refuse T12 "commit made by verify"
+
+  unset NAMES_NOT_SET
+  task T9 e.txt '! grep -q "$NAMES_NOT_SET" e.txt'
+  : > "$tmp/wt/T9/e.txt"
+  ci T9
+  refuse T9 "unset variable"
+
+  task T10 ok.txt 'touch leftover && test -f ok.txt'
+  touch "$tmp/wt/T10/ok.txt"
+  ci T10
+  bash "$SRC/scripts/wt-done.sh" T10 || fail "untracked file left by verify: refused"
+  [ -f ok.txt ] || fail "untracked file left by verify: not merged"
+  [ ! -d "$tmp/wt/T10" ] || fail "untracked file left by verify: worktree kept"
+  git rev-parse --verify -q task/T10 >/dev/null && fail "untracked file left by verify: branch kept"
+  ;;
+scope)
+  list='a.txt, results/, docs/*.md'
+  echo keep > other.txt
+  task T2 "$list" 'true'
+  echo a2 > "$tmp/wt/T2/a.txt"
+  echo changed > "$tmp/wt/T2/other.txt"
+  ci T2
+  refuse T2 "changes unlisted file"
+  grep -q other.txt "$tmp/out" || fail "error does not name other.txt"
+
+  task T3 "$list" 'true'
+  rm "$tmp/wt/T3/other.txt"
+  ci T3
+  refuse T3 "deletes unlisted file"
+
+  task T5 'renamed.txt' 'true'
+  git -C "$tmp/wt/T5" mv other.txt renamed.txt
+  ci T5
+  refuse T5 "renames unlisted file"
+
+  task T6 'žluť.txt' 'true'
+  echo x > "$tmp/wt/T6/žluť.txt"
+  ci T6
+  bash "$SRC/scripts/wt-done.sh" T6 || fail "listed file with accents refused"
+
+  task T4 "$list" 'true'
+  mkdir -p "$tmp/wt/T4/results/deep"
+  echo a4 > "$tmp/wt/T4/a.txt"
+  echo '{}' > "$tmp/wt/T4/results/deep/x.json"
+  echo g > "$tmp/wt/T4/docs/g.md"
+  ci T4
+  bash "$SRC/scripts/wt-done.sh" T4 || fail "listed files refused"
+  [ -f results/deep/x.json ] || fail "listed files not merged"
+  ;;
+moved)
+  echo bad > a.txt
+  task T2 a.txt 'echo good > a.txt && grep -q good a.txt'
+  echo worse > "$tmp/wt/T2/a.txt"
+  ci T2
+  refuse T2 "check rewrites a tracked file"
+
+  # the check itself moves main, as a second wt-done.sh running at the same time would
+  task T3 b.txt "git -C $tmp/repo commit -q --allow-empty -m meanwhile"
+  touch "$tmp/wt/T3/b.txt"
+  ci T3
+  bash "$SRC/scripts/wt-done.sh" T3 && fail "main moved: accepted"
+  [ ! -e b.txt ] || fail "main moved: merged"
+  [ "$(fails T3)" -gt 0 ] || fail "main moved: no fail line"
+
+  task T4 c.txt "git -C $tmp/repo checkout -q -b switched"
+  touch "$tmp/wt/T4/c.txt"
+  ci T4
+  refuse T4 "main switched"
+  [ "$(git rev-parse switched)" = "$(git rev-parse main)" ] || fail "main switched: merged into the other branch"
+  git checkout -q main
+
+  task T5 d.txt 'true'
+  touch "$tmp/wt/T5/d.txt"
+  ci T5
+  echo half > half.txt
+  git add half.txt
+  refuse T5 "dirty main"
+  git reset -q
+  rm half.txt
+
+  git -C "$tmp/wt/T5" checkout -q -b elsewhere
+  git commit -q --allow-empty -m later
+  before=$(git -C "$tmp/wt/T5" rev-parse HEAD)
+  refuse T5 "worktree on another branch"
+  [ "$(git -C "$tmp/wt/T5" rev-parse HEAD)" = "$before" ] || fail "worktree on another branch: main merged into it"
+
+  git -C "$tmp/wt/T5" checkout -q task/T5
+  git config status.showUntrackedFiles no
+  touch "$tmp/wt/T5/new.txt"
+  refuse T5 "untracked file hidden by git config"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

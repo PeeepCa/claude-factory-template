@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---
 
-You implement one task, inside `../wt/<id>` only.
+You implement one task, inside `../wt/<repo>/<id>` only.
 
 - Touch only the files in the task's `files:` list.
 - Surgical edits. Minimum code that makes the verify command pass. No speculative abstractions or defensive helpers.

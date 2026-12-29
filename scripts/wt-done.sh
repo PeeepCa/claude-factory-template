@@ -2,7 +2,7 @@
 set -euf
 id=${1:?usage: wt-done.sh T<n>}
 cd "$(git rev-parse --show-toplevel)"
-wt="../wt/$id"
+wt="../wt/$(basename "$PWD")/$id"
 line=$(grep -E "^- \[.\] $id:" docs/TASKS.md || true)
 cmd=$(printf '%s\n' "$line" | sed -n 's/.*verify: `\([^`]*\)`.*/\1/p')
 [ -n "$cmd" ] || { echo "no verify command for $id" >&2; exit 1; }

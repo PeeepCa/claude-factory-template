@@ -77,6 +77,36 @@ EOF
   bash "$SRC/scripts/new-product.sh" demo "$tmp/demo" || fail "rerun failed"
   [ "$(git -C "$tmp/remote/demo.git" rev-list --count main)" = 1 ] || fail "rerun committed again"
   ;;
+foreign)
+  mkdir "$tmp/bin" "$tmp/remote"
+  cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: only the existing legacy repo is found
+case "$*" in
+  "api repos/PeeepCa/legacy") ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$tmp/bin/gh"
+  export FACTORY_REMOTE_BASE="$tmp/remote" PATH="$tmp/bin:$PATH"
+  git init -q -b main "$tmp/legacy"
+  mkdir "$tmp/legacy/scripts"
+  echo '*.log' > "$tmp/legacy/.gitignore"
+  echo 'echo mine' > "$tmp/legacy/scripts/check.sh"
+  git -C "$tmp/legacy" add -A
+  git -C "$tmp/legacy" commit -q -m legacy
+  bare="$tmp/remote/legacy.git"
+  # branch main, then only develop with HEAD still pointing at main
+  for branch in main develop; do
+    rm -rf "$bare" "$tmp/out"
+    git init -q --bare -b main "$bare"
+    git -C "$tmp/legacy" push -q "$bare" "main:$branch"
+    before=$(git -C "$bare" for-each-ref)
+    bash "$SRC/scripts/new-product.sh" legacy "$tmp/out" && fail "$branch repo accepted"
+    [ "$(git -C "$bare" for-each-ref)" = "$before" ] || fail "$branch repo changed"
+    [ ! -e "$tmp/out" ] || fail "$branch clone left behind"
+  done
+  ;;
 sync)
   git init -q -b main "$tmp/tpl"
   cp -R "$SRC/scripts" "$SRC/.claude" "$tmp/tpl/"

@@ -34,6 +34,7 @@ By hand: on GitHub press **Use this template**, then clone your new repo. The te
 
 - `docs/ARCHITECTURE.md`: layout, components, data flow, constraints. Keep it under 250 words (`bash scripts/check.sh` enforces this).
 - `docs/TASKS.md`: your tasks, in the format below.
+- `docs/TASKS-DONE.md`: delete it; it holds the template's own finished tasks.
 - `CLAUDE.md`: keep the directives. Under **Project Constraints** keep the template's process lines and add yours. The constraints in `CLAUDE.md` and `docs/ARCHITECTURE.md` must stay identical.
 
 For an existing codebase, copy `scripts/`, `.claude/` and `docs/PROGRAM.md` into it, add `attempts.tsv` to its `.gitignore`, and derive the three anchor files from the code.
@@ -48,13 +49,13 @@ Then use `plan-tasks`. It appends tasks to `docs/TASKS.md`, one line each:
 - [ ] T3: <atomic task> | files: <every file it touches> | verify: `<exact command>` -> <expected result>
 ```
 
-`check.sh` also refuses open tasks that `wt-done.sh` cannot read, or that expect a bare number (`wt-done.sh` reads only the exit code).
+`check.sh` also refuses open tasks that `wt-done.sh` cannot read, or that expect a bare number (`wt-done.sh` reads only the exit code). It also refuses a task id used twice across `docs/TASKS.md` and `docs/TASKS-DONE.md`.
 
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
 ### 3. Run the loop
 
-Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next unticked task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify, ticks the task and repeats. It stops when nothing is left or after 3 drops in a row, and reports `attempts.tsv`.
+Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next unticked task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when nothing is left or after 3 drops in a row, and reports `attempts.tsv`.
 
 ### 4. Or run the steps yourself
 
@@ -63,7 +64,7 @@ Run these from the main checkout, on `main`, with a clean working tree:
 ```
 bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
 # ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
-bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges only on pass, removes the worktree
+bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges and ticks only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
 
@@ -71,6 +72,7 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 
 `wt-done.sh` works like this:
 
+- It takes only an open task (`- [ ]`).
 - It refuses when you are not on `main`, when `main` or the worktree has uncommitted files, or when the worktree is not on the task's branch.
 - It first merges `main` into the task branch.
 - It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs (`*` also matches `/`).
@@ -78,11 +80,13 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.
 - It refuses when `main` moved or a tracked file changed while the commands ran.
+- After the checks it ticks the task and moves every ticked line from `docs/TASKS.md` to `docs/TASKS-DONE.md`, so work and tick reach `main` in one merge.
+- The merge commit message records `Earlier-Attempts: <n>`, the failed and dropped runs of this task in `attempts.tsv`.
 - A command can still pass thanks to a file that git ignores. The GitHub check runs on a clean checkout, so it does not see such files.
 
 After `wt-done.sh` or `wt-drop.sh` the worktree directory is gone. If your shell was inside it, `cd` back to the main checkout before the next command.
 
-Then tick the task (`- [x]`) in `docs/TASKS.md` on `main` and commit. Only `main` edits that file, so parallel branches never conflict on it.
+Agents never edit `docs/TASKS.md` or `docs/TASKS-DONE.md` in a worktree, so parallel branches never conflict on them.
 
 Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, then the smallest fix.
 
@@ -104,6 +108,7 @@ A failing check does not block a merge by itself. To make it binding, protect `m
 CLAUDE.md              agent rules + constraints
 docs/ARCHITECTURE.md   system picture (<250 words)
 docs/TASKS.md          atomic tasks, each with files + verify command
+docs/TASKS-DONE.md     finished tasks, moved there by wt-done.sh
 docs/PROGRAM.md        loop an agent runs unattended
 docs/DECISIONS.md      architecture decision log
 docs/GLOSSARY.md       project terms
@@ -132,7 +137,7 @@ bash scripts/test-wt.sh all                 # scripts, in throwaway repos
 ## Limits
 
 - Verify commands must run where the agent runs. Hardware-in-the-loop checks (a board on a bench, a drone) need their own gate, such as a simulator or a manual task marked as such.
-- `wt-done.sh` finds a task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
+- `wt-done.sh` finds an open task by the line starting `- [ ] T<n>:` in `docs/TASKS.md`. Other task formats need that line added.
 - No time budget per task yet; only the commands `wt-done.sh` runs have a limit.
 - The attempt log is local to each checkout; it is not committed.
 

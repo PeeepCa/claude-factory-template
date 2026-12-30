@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|syncpr|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour tick'
+  modes='new done drop log foreign sync gate scope moved neighbour tick syncpr'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -144,26 +144,207 @@ EOF
   done
   ;;
 sync)
-  git init -q -b main "$tmp/tpl"
-  cp -R "$SRC/scripts" "$SRC/.claude" "$tmp/tpl/"
-  mkdir "$tmp/tpl/docs"
-  cp "$SRC/docs/PROGRAM.md" "$tmp/tpl/docs/"
-  git -C "$tmp/tpl" add -A
-  git -C "$tmp/tpl" commit -q -m tpl
-  git clone -q "$tmp/tpl" "$tmp/prod"
+  tpl=$tmp/tpl
+  git init -q -b main "$tpl"
+  cp -R "$SRC/scripts" "$SRC/.claude" "$tpl/"
+  mkdir -p "$tpl/docs" "$tpl/.github/workflows"
+  cp "$SRC/docs/PROGRAM.md" "$tpl/docs/"
+  echo '# rules' > "$tpl/CLAUDE.md"
+  for w in factory-check template-sync; do echo "name: $w" > "$tpl/.github/workflows/$w.yml"; done
+  for f in edit del gone old; do printf "# $f %s\n" 1 2 3 4 5 6 7 8 9 > "$tpl/scripts/t-$f.sh"; done
+  # save <repo> <message>: commit everything
+  save() { git -C "$1" add -A; git -C "$1" commit -q -m "$2"; }
+  # change <file> <line> <text>
+  change() { sed "$2s/.*/$3/" "$1" > "$tmp/edit"; cp "$tmp/edit" "$1"; }
+  # product <dir>: its own repo whose first commit is a copy of the template, not a clone
+  product() { git init -q -b main "$1"; cp -R "$tpl/scripts" "$tpl/.claude" "$tpl/docs" "$tpl/.github" "$tpl/CLAUDE.md" "$1/"; }
+  # stayed <case>: still on a clean main, no sync branch
+  stayed() {
+    [ "$(git branch --show-current)" = main ] || fail "$1: left main"
+    [ -z "$(git branch --list 'template-sync/*')" ] || fail "$1: branch left"
+    [ -z "$(git status --porcelain)" ] || fail "$1: main not clean"
+  }
+  run() { rc=0; out=$(bash "$SRC/scripts/sync-template.sh" 2>"$tmp/err") || rc=$?; }
+  up_to_date() {
+    run
+    [[ "$rc" = 0 && "$out" = "up to date" ]] || { cat "$tmp/err"; fail "$1: exit $rc, '$out', expected up to date"; }
+    stayed "$1"
+  }
+  # synced <case>: the branch name alone on stdout, committed, with the new base
+  synced() {
+    local head
+    head=$(git -C "$tpl" rev-parse HEAD)
+    run
+    [ "$rc" = 0 ] || { cat "$tmp/err"; fail "$1: exit $rc"; }
+    [ "$out" = "$(git branch --show-current)" ] || fail "$1: stdout is not just the branch name: $out"
+    case $head in "${out#template-sync/}"*) ;; *) fail "$1: wrong branch $out" ;; esac
+    [ -z "$(git status --porcelain)" ] || fail "$1: not committed"
+    [ "$(git show HEAD:.factory/base 2>/dev/null)" = "$head" ] || fail "$1: .factory/base not the synced commit"
+    body=$(git log -1 --format=%b)
+  }
+  take() { git checkout -q main; git merge -q --ff-only "$out"; git branch -q -d "$out"; }
+  export FACTORY_TEMPLATE_URL="file://$tpl"
+  save "$tpl" tpl
+
+  product "$tmp/prod"
+  echo 'echo mine' > "$tmp/prod/scripts/mine.sh"
+  save "$tmp/prod" 'first commit'
   cd "$tmp/prod"
-  export FACTORY_TEMPLATE_URL="file://$tmp/tpl"
-  bash "$SRC/scripts/sync-template.sh" | grep -q "up to date" || fail "diff on identical"
-  [ -z "$(git branch --list 'template-sync/*')" ] || fail "branch left when up to date"
-  echo extra >> "$tmp/tpl/docs/PROGRAM.md"
-  git -C "$tmp/tpl" commit -q -am change
-  echo mine > mine.txt
-  git add mine.txt
-  git commit -q -m mine
-  bash "$SRC/scripts/sync-template.sh"
-  git branch --show-current | grep -q '^template-sync/' || fail "no sync branch"
-  tail -1 docs/PROGRAM.md | grep -q extra || fail "change not synced"
-  [ -f mine.txt ] || fail "product file lost"
+  up_to_date "identical copy"
+
+  # the product's own work, then the template moves on; no .factory/base yet
+  change scripts/t-edit.sh 1 'product one'
+  change scripts/t-old.sh 1 'product old'
+  rm scripts/t-del.sh .github/workflows/factory-check.yml
+  echo 'name: ours' > .github/workflows/template-sync.yml
+  save . 'own work'
+  change "$tpl/scripts/t-edit.sh" 9 'template nine'
+  change "$tpl/scripts/t-del.sh" 9 'template nine'
+  rm "$tpl/scripts/t-gone.sh"
+  mv "$tpl/scripts/t-old.sh" "$tpl/scripts/t-new.sh"
+  echo extra >> "$tpl/docs/PROGRAM.md"
+  echo 'new rule' >> "$tpl/CLAUDE.md"
+  save "$tpl" change
+  synced "first sync"
+  [ "$(sed -n '1p;9p' scripts/t-edit.sh)" = "$(printf 'product one\ntemplate nine')" ] || fail "product edit or template change lost"
+  [ ! -e scripts/t-del.sh ] || fail "file deleted by the product is back"
+  [ ! -e scripts/t-gone.sh ] || fail "file deleted in the template kept"
+  [ ! -e scripts/t-old.sh ] || fail "file renamed in the template: old name kept"
+  grep -qx 'product old' scripts/t-new.sh || fail "file renamed in the template: product edit lost"
+  tail -1 docs/PROGRAM.md | grep -qx extra || fail "change not synced"
+  [ -f scripts/mine.sh ] || fail "product file lost"
+  [ "$(cat CLAUDE.md)" = '# rules' ] || fail "CLAUDE.md overwritten"
+  for w in factory-check template-sync; do
+    grep -qF ".github/workflows/$w.yml" <<<"$body" || fail "message does not name $w.yml"
+  done
+  grep -q '^+new rule' <<<"$body" || fail "message lacks the CLAUDE.md diff"
+  take
+
+  echo other > "$tpl/README.md"
+  save "$tpl" readme
+  up_to_date "owned files unchanged since .factory/base"
+
+  # line 9 again: clashes unless the base is the one in .factory/base
+  cp "$tpl/.github/workflows/"* .github/workflows/
+  save . workflows
+  change "$tpl/scripts/t-edit.sh" 9 'template again'
+  change "$tpl/scripts/t-del.sh" 8 'template eight'
+  save "$tpl" again
+  synced "second sync"
+  [ "$(sed -n '1p;9p' scripts/t-edit.sh)" = "$(printf 'product one\ntemplate again')" ] || fail "second sync: wrong t-edit.sh"
+  [ ! -e scripts/t-del.sh ] || fail "second sync: deleted file is back"
+  grep -qF .github/workflows <<<"$body" && fail "second sync: names workflows that match"
+  grep -q 'new rule' <<<"$body" && fail "second sync: CLAUDE.md diff though unchanged"
+  take
+
+  change "$tpl/scripts/t-edit.sh" 1 'template one'
+  rm "$tpl/scripts/t-new.sh"
+  save "$tpl" clash
+  main=$(git rev-parse main)
+  run
+  [ "$rc" = 2 ] || fail "clash: exit $rc, expected 2"
+  for f in scripts/t-edit.sh scripts/t-new.sh; do grep -qF "$f" "$tmp/err" || fail "clash: stderr does not list $f"; done
+  git branch --show-current | grep -q '^template-sync/' || fail "clash: not on the sync branch"
+  [[ "$(git rev-parse HEAD)" = "$main" && "$(git rev-parse main)" = "$main" ]] || fail "clash: something committed"
+  grep -q '^<<<<<<<' scripts/t-edit.sh || fail "clash: no conflict markers"
+  # the way to go on that stderr names
+  change scripts/t-edit.sh 1 'both'
+  sed '/^[<=>]\{7\}/d' scripts/t-edit.sh > "$tmp/edit"
+  cp "$tmp/edit" scripts/t-edit.sh
+  git add -A
+  git commit -q --no-edit || fail "clash: cannot commit the fix"
+  git log -1 --format=%s | grep -q '^Sync from template ' || fail "clash: wrong message after the fix"
+  [ "$(git show HEAD:.factory/base)" = "$(git -C "$tpl" rev-parse HEAD)" ] || fail "clash: wrong base after the fix"
+
+  product "$tmp/unknown"
+  change "$tmp/unknown/scripts/t-edit.sh" 5 'edited before the first commit'
+  save "$tmp/unknown" 'first commit'
+  cd "$tmp/unknown"
+  run
+  [ "$rc" = 1 ] || fail "no base found: exit $rc, expected 1"
+  grep -qF .factory/base "$tmp/err" || fail "no base found: stderr does not name .factory/base"
+  stayed "no base found"
+
+  product "$tmp/noname"
+  save "$tmp/noname" 'first commit'
+  cd "$tmp/noname"
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  rc=0
+  env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL HOME="$tmp" GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true bash "$SRC/scripts/sync-template.sh" 2>/dev/null || rc=$?
+  [ "$rc" != 0 ] || fail "no git identity: accepted"
+  stayed "no git identity"
+
+  # an id that is no template commit would undo the product's edits
+  cd "$tmp/unknown"
+  mkdir .factory
+  git rev-parse HEAD > .factory/base
+  save . 'wrong base'
+  run
+  [ "$rc" = 1 ] || fail "base is a product commit: exit $rc, expected 1"
+  stayed "base is a product commit"
+
+  # first syncs without .factory/base
+  echo late > "$tpl/scripts/t-late.sh"
+  save "$tpl" late
+  for d in shrink dropped ignored; do
+    product "$tmp/$d"
+    save "$tmp/$d" 'first commit'
+  done
+  rm "$tmp/dropped/scripts/t-late.sh"
+  save "$tmp/dropped" 'not needed here'
+  echo scripts/local.sh > "$tmp/ignored/.gitignore"
+  save "$tmp/ignored" 'ignore my script'
+  echo mine > "$tmp/ignored/scripts/local.sh"
+  rm "$tpl/scripts/t-edit.sh"
+  save "$tpl" shrink
+  cd "$tmp/shrink"
+  synced "template only deletes a file"
+  [ ! -e scripts/t-edit.sh ] || fail "template only deletes a file: still here"
+  grep -q 'no .factory/base' <<<"$body" || fail "message does not say that the base was searched"
+  cd "$tmp/dropped"
+  synced "file dropped before the first sync"
+  [ ! -e scripts/t-late.sh ] || fail "file dropped before the first sync is back"
+  echo theirs > "$tpl/scripts/local.sh"
+  save "$tpl" local
+  cd "$tmp/ignored"
+  run
+  [ "$(cat scripts/local.sh)" = mine ] || fail "ignored file overwritten"
+  [ "$rc" = 1 ] || fail "ignored file in the way: exit $rc, expected 1"
+  grep -qF scripts/local.sh "$tmp/err" || fail "ignored file in the way: not named"
+  stayed "ignored file in the way"
+
+  # copied over by the old sync, which left deleted files behind; then one new file dropped
+  product "$tmp/oldsync"
+  save "$tmp/oldsync" 'first commit'
+  rm "$tpl/scripts/t-late.sh" "$tpl/scripts/local.sh"
+  echo q > "$tpl/scripts/t-q.sh"
+  save "$tpl" smaller
+  cp -R "$tpl/scripts" "$tmp/oldsync/"
+  save "$tmp/oldsync" 'old sync'
+  rm "$tmp/oldsync/scripts/t-q.sh"
+  save "$tmp/oldsync" 'not needed here'
+  echo more >> "$tpl/docs/PROGRAM.md"
+  save "$tpl" more
+  cd "$tmp/oldsync"
+  synced "after an old sync"
+  [ ! -e scripts/t-q.sh ] || fail "after an old sync: dropped file is back"
+
+  git init -q -b main "$tmp/foreign"
+  echo app > "$tmp/foreign/app.txt"
+  save "$tmp/foreign" 'first commit'
+  cd "$tmp/foreign"
+  run
+  [ "$rc" = 1 ] || fail "repo without template files: exit $rc, expected 1"
+  stayed "repo without template files"
+
+  cd "$tmp/unknown"
+  touch .factory/TEMPLATE
+  save . marker
+  run
+  [ "$rc" = 1 ] || fail ".factory/TEMPLATE: not refused"
+  stayed ".factory/TEMPLATE"
   ;;
 gate)
   task T2 a.txt 'grep -q good a.txt'
@@ -460,6 +641,148 @@ tick)
   bash "$SRC/scripts/wt-done.sh" T5 && fail "locked worktree: no error"
   [ -f five.txt ] || fail "locked worktree: not merged"
   grep -q "$(printf '\tT5\tpass')" attempts.tsv || fail "locked worktree: merge not logged"
+  ;;
+syncpr)
+  tpl=$tmp/tpl
+  git init -q -b main "$tpl"
+  cp -R "$SRC/scripts" "$SRC/.claude" "$tpl/"
+  mkdir "$tpl/docs"
+  echo 'step 1' > "$tpl/docs/PROGRAM.md"
+  git -C "$tpl" add -A
+  git -C "$tpl" commit -q -m tpl
+  git init -q -b main "$tmp/prod"
+  cp -R "$tpl/scripts" "$tpl/.claude" "$tpl/docs" "$tmp/prod/"
+  git -C "$tmp/prod" add -A
+  git -C "$tmp/prod" commit -q -m 'first commit'
+  git clone -q --bare "$tmp/prod" "$tmp/prod.git"
+  mkdir "$tmp/bin" "$tmp/gh"
+  # a person's PR and issue, which the job must leave alone
+  echo '1 open feature' > "$tmp/gh/pulls"
+  echo '2 open A bug' > "$tmp/gh/issues"
+  cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake gh: pulls and issues are "<number> <state> <branch or title>" lines; bodies in <kind>-<number>
+# file refuse: no PR may be opened; file broken: the start of the call that fails
+set -eu
+cd "$GH_STATE"
+shift
+method=GET state='' name='' body='' filter=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    -X) method=$2; shift ;;
+    -f)
+      [ "$method" != GET ] || method=POST
+      case $2 in state=*) state=${2#*=} ;; head=* | title=*) name=${2#*=} ;; body=*) body=${2#*=} ;; esac
+      shift ;;
+    --jq) filter=$2; shift ;;
+    *) path=${1#repos/me/prod/} ;;
+  esac
+  shift
+done
+kind=${path%%[/?]*}
+number=${path##*/}
+# without the job's own filter, every open one is listed
+only=''
+case $filter in
+  *'select(.head.label | startswith("me:template-sync/"))'*) only='^[0-9]+ open template-sync/' ;;
+  *'select(.title == "The template sync needs you")'*) only='^[0-9]+ open The template sync needs you$' ;;
+esac
+if [ -e broken ] && [[ "$method $path" == "$(cat broken)"* ]]; then
+  # like the real gh: an HTTP error prints its body on stdout, a lost connection prints nothing there
+  [ "$kind" != pulls ] || echo '{"message":"Server Error"}'
+  echo 'gh: Server Error (HTTP 502)' >&2
+  exit 1
+fi
+case "$method $path" in
+  'GET pulls?state=all&head=me:'*) awk -v b="${path##*:}" '$3 == b { print $1 }' pulls ;;
+  "GET $kind?state=open"*) awk -v only="$only" '$2 == "open" && $0 ~ only { print $1 }' "$kind" ;;
+  "POST $kind")
+    [ "$kind" != pulls ] || [ ! -e refuse ] || { echo 'gh: GitHub Actions is not permitted to create or approve pull requests. (HTTP 403)' >&2; exit 1; }
+    number=$(($(cat pulls issues | wc -l) + 1))
+    echo "$number open $name" >> "$kind"
+    echo "$body" > "$kind-$number" ;;
+  "PATCH $kind/"*)
+    [ -z "$body" ] || echo "$body" > "$kind-$number"
+    [ -z "$state" ] || { awk -v n="$number" -v s="$state" '$1 == n { $2 = s } 1' "$kind" > new; mv new "$kind"; } ;;
+  *) echo "fake gh: $method $path" >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$tmp/bin/gh"
+  export GH_STATE="$tmp/gh" PATH="$tmp/bin:$PATH" GITHUB_REPOSITORY=me/prod FACTORY_TEMPLATE_URL="file://$tpl"
+  # change <line>: a new template version
+  change() { echo "$1" >> "$tpl/docs/PROGRAM.md"; git -C "$tpl" commit -q -am "$1"; }
+  # week <case> <exit code>: the job on a fresh checkout, as GitHub runs it, without a git identity
+  weeks=0
+  week() {
+    weeks=$((weeks + 1))
+    git clone -q "$tmp/prod.git" "$tmp/week-$weeks"
+    rc=0
+    (cd "$tmp/week-$weeks" && env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+      bash scripts/sync-pr.sh) > "$tmp/out" 2>&1 || rc=$?
+    [ "$rc" = "$2" ] || { cat "$tmp/out"; fail "$1: exit $rc, expected $2"; }
+  }
+  # has <case> <pulls or issues> <list>: number and state of each
+  has() { [ "$(cut -d' ' -f1,2 "$tmp/gh/$2" | paste -sd, -)" = "$3" ] || { cat "$tmp/gh/$2"; fail "$1: expected $2 '$3'"; }; }
+
+  week "no change" 0
+  has "no change" pulls '1 open'
+  has "no change" issues '2 open'
+
+  # the setting is off: visible as an issue; the next good run opens the PR and closes the issue
+  change 'step 2'
+  touch "$tmp/gh/refuse"
+  week "PR refused" 1
+  has "PR refused" pulls '1 open'
+  has "PR refused" issues '2 open,3 open'
+  grep -q 'not permitted to create' "$tmp/gh/issues-3" || fail "issue does not say what failed"
+  grep -q 'Allow GitHub Actions to create' "$tmp/gh/issues-3" || fail "issue does not say what to do"
+  echo 'GET issues' > "$tmp/gh/broken"
+  week "issues cannot be listed" 1
+  has "issues cannot be listed" issues '2 open,3 open'
+  rm "$tmp/gh/refuse"
+  echo 'GET pulls?state=all' > "$tmp/gh/broken"
+  week "PRs cannot be listed" 1
+  has "PRs cannot be listed" pulls '1 open'
+  has "PRs cannot be listed" issues '2 open,3 open'
+  grep -q 'HTTP 502' "$tmp/gh/issues-3" || fail "issue does not show the newest error"
+  rm "$tmp/gh/broken"
+  branch=$(git -C "$tmp/prod.git" for-each-ref --format='%(refname:short)' refs/heads/template-sync)
+  git clone -q -b "$branch" "$tmp/prod.git" "$tmp/fix"
+  git -C "$tmp/fix" commit -q --allow-empty -m 'fix by a person'
+  git -C "$tmp/fix" push -q
+  week "branch without a PR" 0
+  has "branch without a PR" pulls '1 open,4 open'
+  has "branch without a PR" issues '2 open,3 closed'
+  grep -q "^4 open $branch$" "$tmp/gh/pulls" || fail "PR is not for the pushed branch"
+  git -C "$tmp/prod.git" show "$branch:docs/PROGRAM.md" | grep -q 'step 2' || fail "pushed branch lacks the change"
+  [ "$(git -C "$tmp/prod.git" log -1 --format=%s "$branch")" = 'fix by a person' ] || fail "a person's commit on the sync branch is lost"
+  grep -q 'since template' "$tmp/gh/pulls-4" || fail "PR body lacks the sync message"
+
+  week "PR waits" 0
+  has "PR waits" pulls '1 open,4 open'
+  sed 's/^4 open/4 closed/' "$tmp/gh/pulls" > "$tmp/gh/new"
+  mv "$tmp/gh/new" "$tmp/gh/pulls"
+  week "PR closed by a person" 0
+  has "PR closed by a person" pulls '1 open,4 closed'
+
+  # a newer version replaces the open PR
+  change 'step 3'
+  week "newer version" 0
+  change 'step 4'
+  week "newest version" 0
+  has "newest version" pulls '1 open,4 closed,5 closed,6 open'
+  grep -q 'Replaces #5' "$tmp/gh/pulls-6" || fail "new PR does not name the one it replaces"
+
+  # a clash needs a person
+  git clone -q "$tmp/prod.git" "$tmp/edit"
+  echo 'our step' >> "$tmp/edit/docs/PROGRAM.md"
+  git -C "$tmp/edit" commit -q -am ours
+  git -C "$tmp/edit" push -q
+  change 'step 5'
+  week "clash" 1
+  has "clash" pulls '1 open,4 closed,5 closed,6 open'
+  has "clash" issues '2 open,3 closed,7 open'
+  grep -q docs/PROGRAM.md "$tmp/gh/issues-7" || fail "issue does not name the clashing file"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

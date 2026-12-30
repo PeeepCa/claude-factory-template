@@ -13,7 +13,7 @@ scripts/check.sh       template self-check
 scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
 scripts/test-wt.sh     offline script tests
 scripts/new-product.sh create a product repo
-scripts/sync-template.sh  pull template updates into a product
+scripts/sync-*.sh      template updates: merge, weekly PR
 .factory/              marker, account skills; new-project deletes it
 ```
 

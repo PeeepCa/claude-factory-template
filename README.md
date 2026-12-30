@@ -21,7 +21,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - bash and git 2.5 or newer
 - git `user.name` and `user.email` set (`wt-done.sh` makes a merge commit)
 - Claude Code
-- `gh` (GitHub CLI), only for `scripts/new-product.sh`
+- `gh` (GitHub CLI), only for `scripts/new-product.sh` (`scripts/sync-pr.sh` uses it too, but runs on GitHub)
 
 ## How to use
 
@@ -95,9 +95,20 @@ Fixing a bug: use the `bugfix-repro` skill. It requires a failing test first, th
 
 ### 5. Keep products up to date with the template
 
-A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) fetches the template and copies its `scripts/`, `.claude/` and `docs/PROGRAM.md` onto a branch `template-sync/<sha>`, or prints `up to date`. Local edits to those files are overwritten and files removed from the template stay, so review the branch before merging. Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
+A repo made from a template has no link back to it. `bash scripts/sync-template.sh` (on a clean `main` of a product) merges what changed in the template's `scripts/`, `.claude/` and `docs/PROGRAM.md` since the last sync into a branch `template-sync/<sha>`, or prints `up to date`.
 
-`.github/workflows/template-sync.yml` does this every Monday and opens a PR. It skips the template repo and products that still have `.factory/TEMPLATE`. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo.
+- Your own edits to those files stay, and a file you deleted stays deleted. A file deleted or renamed in the template is deleted or renamed here too.
+- If both sides changed the same lines, it stops with the clashing files on the sync branch and says how to go on.
+- The template commit of the last sync is in `.factory/base`. If that file is missing, the script finds the commit from the product's history. If it cannot, it asks you to write the commit's full id there.
+- It never changes workflow files or `CLAUDE.md`. The commit message says which workflow files differ from the template's and shows what the template changed in its own `CLAUDE.md`.
+
+Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scripts, because they look for worktrees where the new version puts them.
+
+`.github/workflows/template-sync.yml` runs `scripts/sync-pr.sh` every Monday, which does this and opens a PR. A newer sync PR replaces an open older one. It skips the template repo and products that still have `.factory/TEMPLATE`.
+
+- If anything fails, the job opens an issue **The template sync needs you** with the error and what to do. The issue closes by itself after the next good run.
+- Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** in each product repo, or the job cannot open the PR.
+- A product made before `sync-pr.sh` existed keeps its old workflow file. After its next sync is merged, copy `.github/workflows/template-sync.yml` from the template once.
 
 ### 6. Check every pull request
 
@@ -124,9 +135,11 @@ scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the scripts
 scripts/test-check.sh  offline tests for check.sh
 scripts/new-product.sh create a product repo from the template
-scripts/sync-template.sh  pull template updates into a product
+scripts/sync-template.sh  merge template updates into a product
+scripts/sync-pr.sh     weekly job: sync, then a PR or an issue
 .factory/TEMPLATE      marker: still the template; new-project deletes .factory/
 .factory/skills/       text of the account skills
+.factory/base          products only: template commit of the last sync
 .github/workflows/     factory-check: checks on each PR; template-sync: weekly sync PR
 ```
 

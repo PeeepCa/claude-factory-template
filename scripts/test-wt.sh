@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|syncpr|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|small|review|syncpr|loop|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour tick syncpr'
-  # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
-  if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
+  modes='new done drop log foreign sync gate scope moved neighbour tick small review syncpr'
+  # product scaffolds from the template; a product has no .factory/TEMPLATE to copy, and may change its own loop
+  if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product loop"; else echo "SKIP product loop (not the template)"; fi
   pids=
   for m in $modes; do
     bash "$SRC/scripts/test-wt.sh" "$m" >"$logs/$m" 2>&1 &
@@ -642,6 +642,108 @@ tick)
   [ -f five.txt ] || fail "locked worktree: not merged"
   grep -q "$(printf '\tT5\tpass')" attempts.tsv || fail "locked worktree: merge not logged"
   ;;
+small)
+  # lines <n> <word>: n lines of text
+  lines() { yes "$2" | head -n "$1"; }
+  lines 30 old > old.txt
+  lines 60 old > big.txt
+  # small <id> <files>: like task, with the mark
+  small() {
+    printf -- '- [ ] %s: (small) x | files: %s | verify: `true` -> exit 0\n' "$1" "$2" >> docs/TASKS.md
+    git add -A
+    git commit -q -m "add $1"
+    bash "$SRC/scripts/wt-new.sh" "$1"
+  }
+  small T2 a.txt
+  lines 50 new > "$tmp/wt/repo/T2/a.txt"
+  ci T2
+  bash "$SRC/scripts/wt-done.sh" T2 || fail "50 lines refused"
+
+  # a changed line counts twice, like in git: one removed, one added
+  small T3 old.txt
+  lines 26 new > "$tmp/wt/repo/T3/old.txt"
+  lines 4 old >> "$tmp/wt/repo/T3/old.txt"
+  ci T3
+  refuse T3 "52 lines in a small task"
+  grep -q 'T3 is marked (small) but changes 52 lines' "$tmp/out" || fail "refusal does not say why"
+  # without the mark it is a normal task; what main changed in between does not count
+  sed 's/T3: (small) /T3: /' docs/TASKS.md > "$tmp/tasks"
+  cp "$tmp/tasks" docs/TASKS.md
+  lines 60 new > big.txt
+  git commit -q -am "T3 takes the full path"
+  bash "$SRC/scripts/wt-done.sh" T3 || fail "normal task refused"
+
+  # another spelling of the mark skips the same steps, so the limit holds too
+  for mark in '(Small)' ' (small)' '(small):' '**(small)**'; do
+    printf -- '- [ ] T9: %s x | files: d.txt | verify: `true` -> exit 0\n' "$mark" >> docs/TASKS.md
+    git commit -q -am "add T9 $mark"
+    bash "$SRC/scripts/wt-new.sh" T9
+    lines 51 new > "$tmp/wt/repo/T9/d.txt"
+    ci T9
+    refuse T9 "mark '$mark'"
+    bash "$SRC/scripts/wt-drop.sh" T9
+    git reset -q --hard HEAD~
+  done
+  task T10 'e.txt' true
+  sed 's/T10: x/T10: add a (small) label/' docs/TASKS.md > "$tmp/tasks"
+  cp "$tmp/tasks" docs/TASKS.md
+  git commit -q -am "T10 only mentions the word"
+  lines 51 new > "$tmp/wt/repo/T10/e.txt"
+  ci T10
+  bash "$SRC/scripts/wt-done.sh" T10 || fail "task that only mentions (small) refused"
+
+  # deleting a file and a binary file are changes too
+  small T4 big.txt
+  rm "$tmp/wt/repo/T4/big.txt"
+  ci T4
+  refuse T4 "deleted file in a small task"
+  small T5 logo.bin
+  printf 'a\0b' > "$tmp/wt/repo/T5/logo.bin"
+  ci T5
+  refuse T5 "binary file in a small task"
+  small T6 c.txt
+  lines 50 new > "$tmp/wt/repo/T6/c.txt"
+  ci T6
+  lines 60 newer > big.txt
+  git commit -q -am "main moves on"
+  bash "$SRC/scripts/wt-done.sh" T6 || fail "changes of main counted"
+  ;;
+review)
+  task T2 b.txt true
+  echo one > "$tmp/wt/repo/T2/b.txt"
+  bash "$SRC/scripts/wt-review.sh" T2 > "$tmp/out" 2>&1 && fail "uncommitted work accepted"
+  grep -q 'uncommitted' "$tmp/out" || fail "refusal does not say why"
+  ci T2
+  main=$(git rev-parse main)
+  t2=$(git rev-parse task/T2)
+  copy=$(bash "$SRC/scripts/wt-review.sh" T2)
+  # absolute, so that it works from any folder
+  [ "$copy" = "$(cd "$tmp/wt/repo" && pwd)/T2-review" ] || fail "printed '$copy'"
+  [ ! -e "$copy/.git/objects/info/alternates" ] || fail "the copy borrows objects of the real repo"
+  [ "$(git -C "$copy" rev-parse HEAD main)" = "$t2"$'\n'"$main" ] || fail "copy has other commits"
+  git -C "$copy" diff main...task/T2 | grep -qx '+one' || fail "no diff in the copy"
+  # whatever happens in the copy, the real repo stays
+  (cd "$copy" && echo x > junk && git add -A && git commit -q -m junk && git branch -f main && git branch -D -q task/T2 2>/dev/null || true
+    git push -q origin main 2>/dev/null && exit 1 || true) || fail "the copy can push"
+  [ -z "$(git -C "$copy" remote)" ] || fail "the copy has a remote"
+  [ "$(git rev-parse main task/T2)" = "$main"$'\n'"$t2" ] || fail "review changed the real repo"
+  [ -z "$(git status --porcelain)" ] || fail "main is dirty after a review"
+  # the next round gets a fresh copy of the new commit
+  echo two > "$tmp/wt/repo/T2/b.txt"
+  ci T2
+  copy=$(bash "$SRC/scripts/wt-review.sh" T2)
+  [[ "$(cat "$copy/b.txt")" = two && ! -e "$copy/junk" ]] || fail "old copy reused"
+  bash "$SRC/scripts/wt-done.sh" T2
+  [ ! -e "$copy" ] || fail "wt-done.sh keeps the copy"
+  task T3 c.txt true
+  copy=$(bash "$SRC/scripts/wt-review.sh" T3)
+  bash "$SRC/scripts/wt-drop.sh" T3
+  [ ! -e "$copy" ] || fail "wt-drop.sh keeps the copy"
+  # an id that is no task deletes nothing
+  mkdir "$tmp/repo-review"
+  for id in T9 ../../repo; do bash "$SRC/scripts/wt-review.sh" "$id" 2>/dev/null && fail "copy of a missing task $id"; done
+  [ -d "$tmp/repo-review" ] || fail "a folder that is no copy was deleted"
+  ;;
 syncpr)
   tpl=$tmp/tpl
   git init -q -b main "$tpl"
@@ -783,6 +885,186 @@ EOF
   has "clash" pulls '1 open,4 closed,5 closed,6 open'
   has "clash" issues '2 open,3 closed,7 open'
   grep -q docs/PROGRAM.md "$tmp/gh/issues-7" || fail "issue does not name the clashing file"
+  ;;
+loop)
+  # a scripted fake agent follows docs/PROGRAM.md on a sample product, with the commands written there
+  spans() { grep -oE '`(bash|git) [^`]*`' "$SRC/docs/PROGRAM.md" | tr -d '`' | sort -u; }
+  # step <part of the command> [id]: run the one command of PROGRAM.md that contains it
+  step() {
+    local cmd
+    cmd=$(spans | grep -F -- "$1") || fail "PROGRAM.md has no command with '$1'"
+    [ "$(printf '%s\n' "$cmd" | wc -l)" -eq 1 ] || fail "PROGRAM.md has more than one command with '$1': $cmd"
+    printf '%s\n' "$cmd" >> "$tmp/used"
+    cmd=${cmd//<repo>/app}
+    cmd=${cmd//<thread branch>/thread}
+    bash -c "${cmd//T<n>/${2:-}}"
+  }
+  # every agent has its place in the program, and those that only look have no edit tools
+  for f in "$SRC"/.claude/agents/*.md; do
+    a=$(basename "$f" .md)
+    grep -qw "$a" "$SRC/docs/PROGRAM.md" || fail "PROGRAM.md never uses the agent $a"
+  done
+  for a in tester implementer documenter architect; do [ -f "$SRC/.claude/agents/$a.md" ] || fail "no agent $a"; done
+  for a in researcher qa reviewer deployer; do
+    # without a tools: line an agent has all of them
+    tools=$(grep '^tools:' "$SRC/.claude/agents/$a.md") || fail "no tools: line for $a"
+    [[ $tools != *Edit* && $tools != *Write* ]] || fail "$a can edit"
+  done
+
+  # the sample product: a calculator, planned and approved
+  git init -q --bare -b main "$tmp/origin.git"
+  mkdir "$tmp/first"
+  git init -q -b main "$tmp/first/app"
+  cd "$tmp/first/app"
+  mkdir docs specs tests
+  cp -R "$SRC/scripts" .
+  echo attempts.tsv > .gitignore
+  echo 'a calculator' > docs/ARCHITECTURE.md
+  echo '- Test: `for t in tests/*.sh; do bash $t || exit 1; done`' > CLAUDE.md
+  echo 'true' > tests/none.sh
+  printf '%s\n' '# Calculator' '## Acceptance' '- `bash calc.sh add 2 3` -> 5' '- `bash calc.sh sub 5 3` -> 2' '- `bash calc.sh` -> usage' > specs/calc.md
+  cat > docs/TASKS.md <<'EOF'
+# Tasks
+
+Approved: T1 to T4 (2026-12-30)
+
+- [ ] T1: add two numbers | files: calc.sh, tests/add.sh | verify: `bash tests/add.sh` -> exit 0
+- [ ] T2: (small) say how to call it | files: README.md | verify: `grep -q 'calc.sh add' README.md` -> exit 0
+- [ ] T3: subtract | files: calc.sh, tests/sub.sh | verify: `bash tests/sub.sh` -> exit 0
+- [ ] T4: (small) a license | files: LICENSE | verify: `test -s LICENSE` -> exit 0
+- [ ] T5: multiply | files: calc.sh | verify: `bash calc.sh mul 2 3` -> exit 0
+EOF
+  git add -A
+  git commit -q -m plan
+  plan=$(git rev-parse HEAD)
+  git remote add origin "$tmp/origin.git"
+  git push -q origin main
+
+  # next: the first open task that an Approved: line covers
+  next() {
+    local id from to
+    while read -r id; do
+      while read -r from to; do
+        if [ "${from:-0}" -le "$id" ] && [ "$id" -le "${to:-$from}" ]; then echo "T$id"; return; fi
+      done <<< "$(sed -n 's/^Approved: T\([0-9]*\) (.*/\1/p; s/^Approved: T\([0-9]*\) to T\([0-9]*\) (.*/\1 \2/p' docs/TASKS.md)"
+    done <<< "$(sed -n 's/^- \[ \] T\([0-9]*\):.*/\1/p' docs/TASKS.md)"
+  }
+  save() { git add -A; git commit -q -m "$1"; }
+  # work <id> <round>: what the fake tester, implementer and documenter do in the worktree
+  # set -e is off in everything build calls, so each step there needs its own || fail
+  work() (
+    cd "../wt/app/$1" || exit 1
+    case $1.$2 in
+      T1.0)
+        echo '[ "$(bash calc.sh add 2 3)" = 5 ]' > tests/add.sh
+        save "test: T1"
+        bash tests/add.sh 2>/dev/null && fail "T1: the test passes before the code exists"
+        echo 'case $1 in add) echo $(($2 + $3)) ;; esac' > calc.sh ;;
+      # too much for a small task; without the mark it gets its documenter
+      T2.0) for i in $(seq 60); do echo "line $i: bash calc.sh add 2 3"; done > README.md ;;
+      T2.1) echo 'See specs/calc.md.' >> README.md ;;
+      # the reviewer finds a TODO three times; the second try passes its own test and breaks add
+      T3.*)
+        echo '[ "$(bash calc.sh sub 5 3)" = 2 ]' > tests/sub.sh
+        case $try.$2 in
+          1.*) echo "case \$1 in add) echo \$((\$2 + \$3)) ;; sub) echo 2 ;; esac # TODO $2" > calc.sh ;;
+          2.0) echo 'case $1 in sub) echo $(($2 - $3)) ;; esac' > calc.sh ;;
+          2.1) echo 'case $1 in add) echo $(($2 + $3)) ;; sub) echo $(($2 - $3)) ;; esac' > calc.sh ;;
+        esac ;;
+      T4.0) echo MIT | tee LICENSE > NOTICE ;;
+      T6.0) sed 's/ esac/ *) echo usage ;; esac/' calc.sh > new && mv new calc.sh ;;
+      *) fail "no script for $1 round $2" ;;
+    esac
+    save "$1 round $2"
+  )
+  # on_main <sed script>: change the task list on main
+  on_main() {
+    sed "$1" docs/TASKS.md > "$tmp/tasks"
+    cp "$tmp/tasks" docs/TASKS.md
+    git commit -q -am "$1" || fail "nothing changed on main: $1"
+  }
+  # merge <id>: step 5; 1 = back to the implementer
+  merge() {
+    step wt-done.sh "$1" && return
+    case $1 in
+      T2) on_main 's/T2: (small) /T2: /' ;;
+      T4) on_main 's/files: LICENSE /files: LICENSE, NOTICE /'; step wt-done.sh T4; return ;;
+    esac
+    return 1
+  }
+  # build <id>: steps 3 to 6 of the loop; 1 = dropped
+  build() {
+    local round=0 copy diff
+    step wt-new.sh "$1" || fail "$1: no worktree"
+    while true; do
+      work "$1" "$round" || fail "$1: round $round"
+      copy=$(step wt-review.sh "$1") || fail "$1: no copy: $copy"
+      [ -d "$copy/.git" ] || fail "$1: wt-review.sh printed no copy: '$copy'"
+      diff=$(cd "$copy" && step 'git diff' "$1") || fail "$1: no diff: $diff"
+      [ -n "$diff" ] || fail "$1: nothing to review"
+      round=$((round + 1))
+      if [[ $diff == *TODO* ]]; then
+        [ "$round" -lt 3 ] || { step wt-drop.sh "$1" || fail "$1: not dropped"; return 1; }
+      elif merge "$1"; then
+        break
+      fi
+    done
+    grep -q "^- \[x\] $1:" docs/TASKS-DONE.md || fail "$1: merged but not ticked"
+    bash scripts/check.sh || fail "$1: check.sh refuses the repo after the merge"
+    [ -z "$(git status --porcelain)" ] || fail "$1: main not clean"
+    step 'git push' || fail "$1: not pushed"
+  }
+  # loop: steps 1 to 6 until no approved task is left; 1 = stopped by a drop
+  loop() { local id; while id=$(next) && [ -n "$id" ]; do build "$id" || return 1; done; }
+  # accept: the checks of the spec that fail on main
+  accept() {
+    step 'git worktree add' >&2 || fail "no worktree for the acceptance run" >&2
+    (
+      cd ../wt/app/accept || exit 1
+      sed -n 's/^- `\([^`]*\)` -> \(.*\)/\1|\2/p' specs/*.md | while IFS='|' read -r check want; do
+        [ "$(bash -c "$check" 2>/dev/null)" = "$want" ] || echo "$check"
+      done
+    )
+    step 'git worktree remove' >&2 || fail "the worktree of the acceptance run stays" >&2
+  }
+
+  # the container disappears after T1: a new one goes on from the thread branch
+  build T1
+  mkdir "$tmp/second"
+  git clone -q "$tmp/origin.git" "$tmp/second/app"
+  cd "$tmp/second/app"
+  step 'git pull' || fail "a new container cannot bring the work back"
+  [ "$(next)" = T2 ] || fail "after a restart the next task is '$(next)', not T2"
+
+  try=1
+  loop && fail "the loop goes on after a drop"
+  [ "$(next)" = T3 ] || fail "after the drop the next task is '$(next)', not T3"
+  # the last acceptance run shows what is missing; then the human asks for a second try
+  failed=$(accept)
+  [ "$failed" = $'bash calc.sh sub 5 3\nbash calc.sh' ] || fail "acceptance run after the drop: $failed"
+  try=2
+  loop || fail "second try of T3 dropped"
+
+  # the approval covers a fix for a check of the spec, not T5
+  failed=$(accept)
+  [ "$failed" = 'bash calc.sh' ] || fail "acceptance run: expected only 'bash calc.sh' to fail, not: $failed"
+  printf '%s\n' 'Approved: T6 (2026-12-30, fixes acceptance check "bash calc.sh")' '- [ ] T6: usage | files: calc.sh | verify: `bash calc.sh | grep -q usage` -> exit 0' >> docs/TASKS.md
+  save "fix task"
+  loop || fail "T6 dropped"
+  failed=$(accept)
+  [ -z "$failed" ] || fail "acceptance run after the fix: $failed"
+
+  # what is left behind
+  [ "$(cut -f2,3 attempts.tsv | tr '\t\n' ' ,')" = 'T2 fail,T2 pass,T3 drop,T3 fail,T3 pass,T4 fail,T4 pass,T6 pass,' ] || { cat attempts.tsv; fail "attempts.tsv"; }
+  [ "$(sed 's/^- \[x\] \(T[0-9]*\):.*/\1/' docs/TASKS-DONE.md | paste -sd' ' -)" = 'T1 T2 T3 T4 T6' ] || fail "TASKS-DONE.md: $(cat docs/TASKS-DONE.md)"
+  [ "$(sed -n 's/^- \[.\] \(T[0-9]*\):.*/\1/p' docs/TASKS.md)" = T5 ] || fail "T5 was not approved and must stay open, alone"
+  [ "$(git log -1 --format=%b --grep='^T3$' --merges | head -n 1)" = 'Earlier-Attempts: 2' ] || fail "T3 does not record its earlier attempts"
+  [ -z "$(ls ../wt/app)" ] || fail "left in the worktree folder: $(ls ../wt/app)"
+  [ "$(git for-each-ref --format='%(refname:short)' refs/heads)" = main ] || fail "left branches: $(git branch)"
+  [ "$(git ls-remote origin refs/heads/thread | cut -f1)" = "$(git rev-parse main)" ] || fail "the thread branch does not hold the work"
+  [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$plan" ] || fail "the loop pushed to origin main"
+  unused=$(sort -u "$tmp/used" | comm -13 - <(spans))
+  [ -z "$unused" ] || fail "commands of PROGRAM.md that this test never runs: $unused"
   ;;
 *) fail "unknown mode $mode" ;;
 esac

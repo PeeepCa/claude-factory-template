@@ -10,7 +10,7 @@ docs/PROGRAM.md        loop an agent runs unattended
 .claude/agents/        agent roles
 .claude/skills/        spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       template self-check
-scripts/wt-*.sh        task worktree: new, done (verify+merge), drop
+scripts/wt-*.sh        task worktree: new, review, done, drop
 scripts/test-wt.sh     offline script tests
 scripts/new-product.sh create a product repo
 scripts/sync-*.sh      template updates: merge, weekly PR
@@ -26,7 +26,7 @@ scripts/sync-*.sh      template updates: merge, weekly PR
 
 ## Data flow
 idea -> triage -> researcher -> spec-writer -> plan-tasks (approved) -> wt-new -> tester
--> implementer -> qa -> documenter -> verify -> reviewer -> wt-done -> main -> deployer
+-> implementer -> qa -> documenter -> verify -> reviewer -> wt-done -> main -> acceptance -> deployer
 
 ## Constraints
 - Bash and git only; no other dependencies.

@@ -39,6 +39,11 @@ while IFS= read -r f; do
   [ -n "$ok" ] || [ -z "$f" ] || unlisted="$unlisted '$f'"
 done <<< "$changed"
 [ -z "$unlisted" ] || refuse "not in files: of $id:$unlisted"
+# a (small) task skipped the tester, qa and the documenter, so it must be small; a binary file never is
+if printf '%s\n' "$line" | grep -qiE "^- \[ \] $id:[^[:alnum:]]*\(small\)"; then
+  size=$(git diff --numstat --no-renames "main...task/$id" | awk '{ n += ($1 == "-" ? 51 : $1 + $2) } END { print n + 0 }')
+  [ "$size" -le 50 ] || refuse "$id is marked (small) but changes $size lines (limit 50): remove the mark on main, then qa, the documenter and the reviewer"
+fi
 limit=$(command -v timeout || command -v gtimeout || true)
 run() { (cd "$wt" && ${limit:+"$limit" "${VERIFY_TIMEOUT:-1800}"} bash -u -c "$1"); }
 run "$cmd" || refuse "verify failed for $id"
@@ -68,3 +73,4 @@ git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "$ticked" || { git mer
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv
 git worktree remove --force "$wt"
 git branch -d "task/$id"
+rm -rf "${wt:?}-review"

@@ -9,7 +9,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - **Rules** (`CLAUDE.md`): plan before non-trivial changes, state assumptions, surgical edits, minimum code, failing test before any bug fix.
 - **Task list** (`docs/TASKS.md`): atomic tasks, each with the files it touches and a verify command.
 - **Worktree scripts** (`scripts/`): one task = one worktree = one branch, merged only if verify passes.
-- **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer cannot edit.
+- **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer have no edit tools. The reviewer runs code only in a throwaway copy without a link to the real repo; that is a rule in its instructions, not a lock.
 - **Skills** (`.claude/skills/`): `triage`, `spec-writer`, `plan-tasks`, `bugfix-repro`.
 - **Account skills** (`.factory/skills/`): the text of `start-factory` (the front door), `new-project` and `existing-project`. The copy saved in your Claude account is the one that runs, so after a change here ask Claude to propose the new text for your account.
 - **Decisions and terms** (`docs/DECISIONS.md`, `docs/GLOSSARY.md`): the architect logs each decision and project term.
@@ -42,7 +42,7 @@ For an existing codebase, use the `existing-project` skill. By hand: copy `scrip
 
 ### 2. Write a spec, then a plan
 
-Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope.
+Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope. For a change of an existing product it updates the spec that is there, so the spec always describes the current product.
 
 `plan-tasks` follows by itself. It appends tasks to `docs/TASKS.md`, one line each:
 
@@ -54,11 +54,15 @@ Ask Claude to use the `spec-writer` skill on your idea. It asks all its open que
 
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
+A small, low-risk task is marked `(small)` after its id. It skips the tester, qa and the documenter, but not the reviewer, and `wt-done.sh` refuses it if it changes more than 50 lines.
+
 You approve the spec and the plan together, once. Claude then adds a line `Approved: T3 to T9 (<date>)` to `docs/TASKS.md`, and the loop builds only those tasks. A deploy always needs a separate go-ahead.
 
 ### 3. Run the loop
 
 Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next approved task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when no approved task is left or after 3 drops in a row, and reports `attempts.tsv`.
+
+Then comes the acceptance run: qa runs every acceptance check of the specs on the real app, on a clean checkout of `main`. A check that fails twice becomes a fix task, built in the same loop, unless the check itself looks wrong or its spec was not part of your approval. There are at most 3 runs. The PR lists every check as pass, fail or not run, so you see what is left to try by hand.
 
 ### 4. Or run the steps yourself
 
@@ -67,6 +71,7 @@ Run these from the main checkout, on `main`, with a clean working tree:
 ```
 bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
 # ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
+bash scripts/wt-review.sh T3  # prints the path of a throwaway copy for the reviewer, who may run anything there
 bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges and ticks only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
@@ -79,6 +84,7 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 - It refuses when you are not on `main`, when `main` or the worktree has uncommitted files, or when the worktree is not on the task's branch.
 - It first merges `main` into the task branch.
 - It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs (`*` also matches `/`).
+- It refuses a task marked `(small)` that changes more than 50 lines (added plus removed) or a binary file.
 - It runs the task's verify command, then the `Test:` command from `CLAUDE.md`, if there is one.
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.
@@ -112,7 +118,7 @@ Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scrip
 
 ### 6. Check every pull request
 
-`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. New products get the file. The weekly sync does not copy `.github/`, so in an existing product merge the template sync first (it brings the scripts the check runs), then copy the file once by hand. On a sync PR, GitHub starts the check only after you press **Approve workflows to run**.
+`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. In the template, `test-wt.sh all` also lets a scripted fake agent run the whole loop on a small sample product. It takes the `bash` and `git` commands from `docs/PROGRAM.md` and fails if one of them is missing, new or broken, so when you change a command there, change mode `loop` in `scripts/test-wt.sh` too. It costs no model calls and does not show how a real agent reads the text. New products get the file. The weekly sync does not copy `.github/`, so in an existing product merge the template sync first (it brings the scripts the check runs), then copy the file once by hand. On a sync PR, GitHub starts the check only after you press **Approve workflows to run**.
 
 A failing check does not block a merge by itself. To make it binding, protect `main` in the repo's GitHub settings (**Settings → Branches** or **Rules**) and require the check named `check`. In a private repo this needs a paid GitHub plan.
 
@@ -130,6 +136,7 @@ docs/GLOSSARY.md       project terms
 .claude/skills/        triage, spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       check the architecture and task files
 scripts/wt-new.sh      create worktree + branch for a task
+scripts/wt-review.sh   throwaway copy of a task for the reviewer
 scripts/wt-done.sh     check, verify, merge, remove worktree
 scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the scripts

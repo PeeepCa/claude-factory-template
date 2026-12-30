@@ -5,3 +5,4 @@ cd "$(git rev-parse --show-toplevel)"
 git worktree remove --force "../wt/$(basename "$PWD")/$id"
 git branch -D "task/$id"
 printf '%s\t%s\tdrop\n' "$(date +%s)" "$id" >> attempts.tsv
+rm -rf "../wt/$(basename "$PWD")/${id:?}-review"

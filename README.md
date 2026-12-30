@@ -9,7 +9,7 @@ It is plain files and bash. There is no framework and nothing to install beyond 
 - **Rules** (`CLAUDE.md`): plan before non-trivial changes, state assumptions, surgical edits, minimum code, failing test before any bug fix.
 - **Task list** (`docs/TASKS.md`): atomic tasks, each with the files it touches and a verify command.
 - **Worktree scripts** (`scripts/`): one task = one worktree = one branch, merged only if verify passes.
-- **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer cannot edit.
+- **Agents** (`.claude/agents/`): researcher, architect, tester, implementer, qa, documenter, reviewer and deployer. The researcher, qa, reviewer and deployer have no edit tools. The reviewer runs code only in a throwaway copy without a link to the real repo; that is a rule in its instructions, not a lock.
 - **Skills** (`.claude/skills/`): `triage`, `spec-writer`, `plan-tasks`, `bugfix-repro`.
 - **Account skills** (`.factory/skills/`): the text of `start-factory` (the front door), `new-project` and `existing-project`. The copy saved in your Claude account is the one that runs, so after a change here ask Claude to propose the new text for your account.
 - **Decisions and terms** (`docs/DECISIONS.md`, `docs/GLOSSARY.md`): the architect logs each decision and project term.
@@ -71,6 +71,7 @@ Run these from the main checkout, on `main`, with a clean working tree:
 ```
 bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
 # ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
+bash scripts/wt-review.sh T3  # optional: a throwaway copy in ../wt/<repo>/T3-review, for a reviewer who runs things
 bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges and ticks only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```
@@ -135,6 +136,7 @@ docs/GLOSSARY.md       project terms
 .claude/skills/        triage, spec-writer, plan-tasks, bugfix-repro
 scripts/check.sh       check the architecture and task files
 scripts/wt-new.sh      create worktree + branch for a task
+scripts/wt-review.sh   throwaway copy of a task for the reviewer
 scripts/wt-done.sh     check, verify, merge, remove worktree
 scripts/wt-drop.sh     discard a failed task worktree
 scripts/test-wt.sh     offline tests for the scripts

@@ -717,7 +717,9 @@ review)
   main=$(git rev-parse main)
   t2=$(git rev-parse task/T2)
   copy=$(bash "$SRC/scripts/wt-review.sh" T2)
-  [ "$copy" = ../wt/repo/T2-review ] || fail "printed '$copy'"
+  # absolute, so that it works from any folder
+  [ "$copy" = "$(cd "$tmp/wt/repo" && pwd)/T2-review" ] || fail "printed '$copy'"
+  [ ! -e "$copy/.git/objects/info/alternates" ] || fail "the copy borrows objects of the real repo"
   [ "$(git -C "$copy" rev-parse HEAD main)" = "$t2"$'\n'"$main" ] || fail "copy has other commits"
   git -C "$copy" diff main...task/T2 | grep -qx '+one' || fail "no diff in the copy"
   # whatever happens in the copy, the real repo stays
@@ -737,7 +739,10 @@ review)
   copy=$(bash "$SRC/scripts/wt-review.sh" T3)
   bash "$SRC/scripts/wt-drop.sh" T3
   [ ! -e "$copy" ] || fail "wt-drop.sh keeps the copy"
-  bash "$SRC/scripts/wt-review.sh" T9 2>/dev/null && fail "copy of a missing task"
+  # an id that is no task deletes nothing
+  mkdir "$tmp/repo-review"
+  for id in T9 ../../repo; do bash "$SRC/scripts/wt-review.sh" "$id" 2>/dev/null && fail "copy of a missing task $id"; done
+  [ -d "$tmp/repo-review" ] || fail "a folder that is no copy was deleted"
   ;;
 syncpr)
   tpl=$tmp/tpl

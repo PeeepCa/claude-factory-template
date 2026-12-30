@@ -72,5 +72,5 @@ check_main
 git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "$ticked" || { git merge --abort || true; refuse "cannot merge task/$id into main"; }
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv
 git worktree remove --force "$wt"
-rm -rf "${wt:?}-review"
 git branch -d "task/$id"
+rm -rf "${wt:?}-review"

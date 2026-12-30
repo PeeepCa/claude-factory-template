@@ -71,7 +71,7 @@ Run these from the main checkout, on `main`, with a clean working tree:
 ```
 bash scripts/wt-new.sh T3     # creates ../wt/<repo>/T3 on branch task/T3
 # ...work inside ../wt/<repo>/T3 and commit when the task's verify command passes...
-bash scripts/wt-review.sh T3  # optional: a throwaway copy in ../wt/<repo>/T3-review, for a reviewer who runs things
+bash scripts/wt-review.sh T3  # prints the path of a throwaway copy for the reviewer, who may run anything there
 bash scripts/wt-done.sh T3    # checks, runs verify and tests, merges and ticks only on pass, removes the worktree
 bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch, unmerged)
 ```

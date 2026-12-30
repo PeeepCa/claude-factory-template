@@ -904,6 +904,7 @@ loop)
     a=$(basename "$f" .md)
     grep -qw "$a" "$SRC/docs/PROGRAM.md" || fail "PROGRAM.md never uses the agent $a"
   done
+  for a in tester implementer documenter architect; do [ -f "$SRC/.claude/agents/$a.md" ] || fail "no agent $a"; done
   for a in researcher qa reviewer deployer; do
     # without a tools: line an agent has all of them
     tools=$(grep '^tools:' "$SRC/.claude/agents/$a.md") || fail "no tools: line for $a"
@@ -998,6 +999,7 @@ EOF
     while true; do
       work "$1" "$round" || fail "$1: round $round"
       copy=$(step wt-review.sh "$1") || fail "$1: no copy: $copy"
+      [ -d "$copy/.git" ] || fail "$1: wt-review.sh printed no copy: '$copy'"
       diff=$(cd "$copy" && step 'git diff' "$1") || fail "$1: no diff: $diff"
       [ -n "$diff" ] || fail "$1: nothing to review"
       round=$((round + 1))
@@ -1007,6 +1009,7 @@ EOF
         break
       fi
     done
+    grep -q "^- \[x\] $1:" docs/TASKS-DONE.md || fail "$1: merged but not ticked"
     bash scripts/check.sh || fail "$1: check.sh refuses the repo after the merge"
     [ -z "$(git status --porcelain)" ] || fail "$1: main not clean"
     step 'git push' || fail "$1: not pushed"
@@ -1015,14 +1018,14 @@ EOF
   loop() { local id; while id=$(next) && [ -n "$id" ]; do build "$id" || return 1; done; }
   # accept: the checks of the spec that fail on main
   accept() {
-    step 'git worktree add' >&2 || fail "no worktree for the acceptance run"
+    step 'git worktree add' >&2 || fail "no worktree for the acceptance run" >&2
     (
       cd ../wt/app/accept || exit 1
       sed -n 's/^- `\([^`]*\)` -> \(.*\)/\1|\2/p' specs/*.md | while IFS='|' read -r check want; do
         [ "$(bash -c "$check" 2>/dev/null)" = "$want" ] || echo "$check"
       done
     )
-    step 'git worktree remove' >&2 || fail "the worktree of the acceptance run stays"
+    step 'git worktree remove' >&2 || fail "the worktree of the acceptance run stays" >&2
   }
 
   # the container disappears after T1: a new one goes on from the thread branch
@@ -1030,7 +1033,7 @@ EOF
   mkdir "$tmp/second"
   git clone -q "$tmp/origin.git" "$tmp/second/app"
   cd "$tmp/second/app"
-  step 'git pull'
+  step 'git pull' || fail "a new container cannot bring the work back"
   [ "$(next)" = T2 ] || fail "after a restart the next task is '$(next)', not T2"
 
   try=1

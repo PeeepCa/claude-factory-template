@@ -42,5 +42,5 @@ The acceptance run, before the PR: when no approved task is left except a deploy
 
 - Start each role with the Agent tool, `subagent_type` set to the agent's name. Give it the task id, the worktree path and the task line.
 - Agents cannot start agents; you start every one of them.
-- Run the loop on a local main. Push only to the thread's branch (`git push -u origin main:<thread branch>`), never to origin main, after every wt-done.sh, because the container can disappear. In a new container, first bring that work back to main: `git pull --ff-only origin <thread branch>`. Open one PR for the batch at the end, with the list of the acceptance run in its text. The PR merge is the second human gate.
+- Run the loop on a local main. Push only to the thread's branch (`git push -u origin main:<thread branch>`), never to origin main, after every wt-done.sh, because the container can disappear. In a new container, if that branch exists, first bring the work back while on main: `git pull --ff-only origin <thread branch>`; if git refuses, stop and ask. Open one PR for the batch at the end, with the list of the acceptance run in its text. The PR merge is the second human gate.
 - Post the plan and wait for the approval before the loop; post the PR link after it.

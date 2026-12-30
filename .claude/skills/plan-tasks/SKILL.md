@@ -12,6 +12,7 @@ Append tasks to `docs/TASKS.md` on main, one line each:
 ```
 
 - First have the architect grill the plan against the code; decisions go in docs/DECISIONS.md, terms in docs/GLOSSARY.md.
+- Every task that changes what the product does follows from what a spec in specs/ says. If none says it, the architect returns the gap and the main thread updates the spec first (spec-writer skill).
 - A new id is one higher than the highest in docs/TASKS.md and docs/TASKS-DONE.md; ids are never reused.
 - Each task fits one focused change. Skeleton and test harness come first.
 - Write `(small)` right after the id (`T<n>: (small) <task>`) if the task is one simple change of at most 50 lines (added plus removed, with its test and docs), and touches no security, stored data, hardware, dependency, deploy or public interface (API, commands, config, file format). It then skips the tester, qa and the documenter. In doubt, no mark. The human sees the marks when approving the plan.

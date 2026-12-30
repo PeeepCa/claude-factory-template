@@ -42,7 +42,7 @@ For an existing codebase, use the `existing-project` skill. By hand: copy `scrip
 
 ### 2. Write a spec, then a plan
 
-Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope.
+Ask Claude to use the `spec-writer` skill on your idea. It asks all its open questions in one message, then writes `specs/<slug>.md` with a goal, constraints, acceptance checks (each an exact command) and what is out of scope. For a change of an existing product it updates the spec that is there, so the spec always describes the current product.
 
 `plan-tasks` follows by itself. It appends tasks to `docs/TASKS.md`, one line each:
 
@@ -61,6 +61,8 @@ You approve the spec and the plan together, once. Claude then adds a line `Appro
 ### 3. Run the loop
 
 Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next approved task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when no approved task is left or after 3 drops in a row, and reports `attempts.tsv`.
+
+Then comes the acceptance run: qa runs every acceptance check of the specs on the real app, on a clean checkout of `main`. A check that fails twice becomes a fix task, built in the same loop, unless the check itself looks wrong or its spec was not part of your approval. There are at most 3 runs. The PR lists every check as pass, fail or not run, so you see what is left to try by hand.
 
 ### 4. Or run the steps yourself
 

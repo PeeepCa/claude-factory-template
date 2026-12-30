@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|syncpr|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|small|syncpr|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour tick syncpr'
+  modes='new done drop log foreign sync gate scope moved neighbour tick small syncpr'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -641,6 +641,53 @@ tick)
   bash "$SRC/scripts/wt-done.sh" T5 && fail "locked worktree: no error"
   [ -f five.txt ] || fail "locked worktree: not merged"
   grep -q "$(printf '\tT5\tpass')" attempts.tsv || fail "locked worktree: merge not logged"
+  ;;
+small)
+  # lines <n> <word>: n lines of text
+  lines() { yes "$2" | head -n "$1"; }
+  lines 30 old > old.txt
+  lines 60 old > big.txt
+  # small <id> <files>: like task, with the mark
+  small() {
+    printf -- '- [ ] %s: (small) x | files: %s | verify: `true` -> exit 0\n' "$1" "$2" >> docs/TASKS.md
+    git add -A
+    git commit -q -m "add $1"
+    bash "$SRC/scripts/wt-new.sh" "$1"
+  }
+  small T2 a.txt
+  lines 50 new > "$tmp/wt/repo/T2/a.txt"
+  ci T2
+  bash "$SRC/scripts/wt-done.sh" T2 || fail "50 lines refused"
+
+  # a changed line counts twice, like in git: one removed, one added
+  small T3 old.txt
+  lines 26 new > "$tmp/wt/repo/T3/old.txt"
+  lines 4 old >> "$tmp/wt/repo/T3/old.txt"
+  ci T3
+  refuse T3 "52 lines in a small task"
+  grep -q 'T3 is marked (small) but changes 52 lines' "$tmp/out" || fail "refusal does not say why"
+  # without the mark it is a normal task; what main changed in between does not count
+  sed 's/T3: (small) /T3: /' docs/TASKS.md > "$tmp/tasks"
+  cp "$tmp/tasks" docs/TASKS.md
+  lines 60 new > big.txt
+  git commit -q -am "T3 takes the full path"
+  bash "$SRC/scripts/wt-done.sh" T3 || fail "normal task refused"
+
+  # deleting a file and a binary file are changes too
+  small T4 big.txt
+  rm "$tmp/wt/repo/T4/big.txt"
+  ci T4
+  refuse T4 "deleted file in a small task"
+  small T5 logo.bin
+  printf 'a\0b' > "$tmp/wt/repo/T5/logo.bin"
+  ci T5
+  refuse T5 "binary file in a small task"
+  small T6 c.txt
+  lines 50 new > "$tmp/wt/repo/T6/c.txt"
+  ci T6
+  lines 60 newer > big.txt
+  git commit -q -am "main moves on"
+  bash "$SRC/scripts/wt-done.sh" T6 || fail "changes of main counted"
   ;;
 syncpr)
   tpl=$tmp/tpl

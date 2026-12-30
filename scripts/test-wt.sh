@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|small|syncpr|all}
+mode=${1:?usage: test-wt.sh new|done|drop|log|product|foreign|sync|gate|scope|moved|neighbour|tick|small|review|syncpr|all}
 if [ "$mode" = all ]; then
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
-  modes='new done drop log foreign sync gate scope moved neighbour tick small syncpr'
+  modes='new done drop log foreign sync gate scope moved neighbour tick small review syncpr'
   # product scaffolds from the template; a product has no .factory/TEMPLATE to copy
   if [ -f "$SRC/.factory/TEMPLATE" ]; then modes="$modes product"; else echo "SKIP product (not the template)"; fi
   pids=
@@ -707,6 +707,42 @@ small)
   lines 60 newer > big.txt
   git commit -q -am "main moves on"
   bash "$SRC/scripts/wt-done.sh" T6 || fail "changes of main counted"
+  ;;
+review)
+  task T2 b.txt true
+  echo one > "$tmp/wt/repo/T2/b.txt"
+  bash "$SRC/scripts/wt-review.sh" T2 > "$tmp/out" 2>&1 && fail "uncommitted work accepted"
+  grep -q 'uncommitted' "$tmp/out" || fail "refusal does not say why"
+  ci T2
+  main=$(git rev-parse main)
+  t2=$(git rev-parse task/T2)
+  copy=$(bash "$SRC/scripts/wt-review.sh" T2)
+  # absolute, so that it works from any folder
+  [ "$copy" = "$(cd "$tmp/wt/repo" && pwd)/T2-review" ] || fail "printed '$copy'"
+  [ ! -e "$copy/.git/objects/info/alternates" ] || fail "the copy borrows objects of the real repo"
+  [ "$(git -C "$copy" rev-parse HEAD main)" = "$t2"$'\n'"$main" ] || fail "copy has other commits"
+  git -C "$copy" diff main...task/T2 | grep -qx '+one' || fail "no diff in the copy"
+  # whatever happens in the copy, the real repo stays
+  (cd "$copy" && echo x > junk && git add -A && git commit -q -m junk && git branch -f main && git branch -D -q task/T2 2>/dev/null || true
+    git push -q origin main 2>/dev/null && exit 1 || true) || fail "the copy can push"
+  [ -z "$(git -C "$copy" remote)" ] || fail "the copy has a remote"
+  [ "$(git rev-parse main task/T2)" = "$main"$'\n'"$t2" ] || fail "review changed the real repo"
+  [ -z "$(git status --porcelain)" ] || fail "main is dirty after a review"
+  # the next round gets a fresh copy of the new commit
+  echo two > "$tmp/wt/repo/T2/b.txt"
+  ci T2
+  copy=$(bash "$SRC/scripts/wt-review.sh" T2)
+  [[ "$(cat "$copy/b.txt")" = two && ! -e "$copy/junk" ]] || fail "old copy reused"
+  bash "$SRC/scripts/wt-done.sh" T2
+  [ ! -e "$copy" ] || fail "wt-done.sh keeps the copy"
+  task T3 c.txt true
+  copy=$(bash "$SRC/scripts/wt-review.sh" T3)
+  bash "$SRC/scripts/wt-drop.sh" T3
+  [ ! -e "$copy" ] || fail "wt-drop.sh keeps the copy"
+  # an id that is no task deletes nothing
+  mkdir "$tmp/repo-review"
+  for id in T9 ../../repo; do bash "$SRC/scripts/wt-review.sh" "$id" 2>/dev/null && fail "copy of a missing task $id"; done
+  [ -d "$tmp/repo-review" ] || fail "a folder that is no copy was deleted"
   ;;
 syncpr)
   tpl=$tmp/tpl

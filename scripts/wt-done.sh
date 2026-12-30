@@ -73,3 +73,4 @@ git merge --no-ff -m "$id" -m "Earlier-Attempts: ${n:-0}" "$ticked" || { git mer
 printf '%s\t%s\tpass\n' "$(date +%s)" "$id" >> attempts.tsv
 git worktree remove --force "$wt"
 git branch -d "task/$id"
+rm -rf "${wt:?}-review"

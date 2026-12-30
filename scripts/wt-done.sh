@@ -40,9 +40,9 @@ while IFS= read -r f; do
 done <<< "$changed"
 [ -z "$unlisted" ] || refuse "not in files: of $id:$unlisted"
 # a (small) task skipped the tester, qa and the documenter, so it must be small; a binary file never is
-if [[ $line == "- [ ] $id: (small) "* ]]; then
+if printf '%s\n' "$line" | grep -qiE "^- \[ \] $id:[^[:alnum:]]*\(small\)"; then
   size=$(git diff --numstat --no-renames "main...task/$id" | awk '{ n += ($1 == "-" ? 51 : $1 + $2) } END { print n + 0 }')
-  [ "$size" -le 50 ] || refuse "$id is marked (small) but changes $size lines (limit 50): remove the mark on main and give it the steps it skipped"
+  [ "$size" -le 50 ] || refuse "$id is marked (small) but changes $size lines (limit 50): remove the mark on main, then qa, the documenter and the reviewer"
 fi
 limit=$(command -v timeout || command -v gtimeout || true)
 run() { (cd "$wt" && ${limit:+"$limit" "${VERIFY_TIMEOUT:-1800}"} bash -u -c "$1"); }

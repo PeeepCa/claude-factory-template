@@ -17,7 +17,7 @@ Reject and say why if the diff:
 - rewrites working code, adjacent lines or existing comments;
 - adds code beyond what the verify command needs, or any speculative abstraction;
 - fixes a bug without a test that failed first;
-- edits verify commands, or after the commit `test: <id>` the tests they run, unless the task says so;
+- edits verify commands, or the tests they run outside a `test: <id>` commit, unless the task says so;
 - is marked `(small)` but touches security, stored data, hardware, a dependency or a public interface;
 - adds secrets (keys, tokens, passwords) or unsafe shell commands (`rm -rf` on variables, `curl | sh`, `eval` of input).
 

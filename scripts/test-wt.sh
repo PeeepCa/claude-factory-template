@@ -673,6 +673,25 @@ small)
   git commit -q -am "T3 takes the full path"
   bash "$SRC/scripts/wt-done.sh" T3 || fail "normal task refused"
 
+  # another spelling of the mark skips the same steps, so the limit holds too
+  for mark in '(Small)' ' (small)' '(small):' '**(small)**'; do
+    printf -- '- [ ] T9: %s x | files: d.txt | verify: `true` -> exit 0\n' "$mark" >> docs/TASKS.md
+    git commit -q -am "add T9 $mark"
+    bash "$SRC/scripts/wt-new.sh" T9
+    lines 51 new > "$tmp/wt/repo/T9/d.txt"
+    ci T9
+    refuse T9 "mark '$mark'"
+    bash "$SRC/scripts/wt-drop.sh" T9
+    git reset -q --hard HEAD~
+  done
+  task T10 'e.txt' true
+  sed 's/T10: x/T10: add a (small) label/' docs/TASKS.md > "$tmp/tasks"
+  cp "$tmp/tasks" docs/TASKS.md
+  git commit -q -am "T10 only mentions the word"
+  lines 51 new > "$tmp/wt/repo/T10/e.txt"
+  ci T10
+  bash "$SRC/scripts/wt-done.sh" T10 || fail "task that only mentions (small) refused"
+
   # deleting a file and a binary file are changes too
   small T4 big.txt
   rm "$tmp/wt/repo/T4/big.txt"

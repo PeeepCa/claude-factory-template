@@ -9,3 +9,4 @@ One line per project term, so agents and humans use the same words:
 - account skill: a skill saved in the Claude account, so it works before any repo is attached; its text is kept in `.factory/skills/`
 - main thread: the Claude session that follows docs/PROGRAM.md, starts the agents and is the only one that talks to the human (also: orchestrator)
 - base: the template commit a product was last synced from, in `.factory/base`; the next sync brings only what changed after it
+- small task: a task marked `(small)` in the plan because it is one simple, low-risk change; it skips the tester, qa and the documenter

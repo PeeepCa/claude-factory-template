@@ -118,7 +118,7 @@ Finish or drop open tasks before merging a sync that changes the `wt-*.sh` scrip
 
 ### 6. Check every pull request
 
-`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. New products get the file. The weekly sync does not copy `.github/`, so in an existing product merge the template sync first (it brings the scripts the check runs), then copy the file once by hand. On a sync PR, GitHub starts the check only after you press **Approve workflows to run**.
+`.github/workflows/factory-check.yml` runs shellcheck, `check.sh`, `test-check.sh` and `test-wt.sh all` on every pull request. In the template, `test-wt.sh all` also lets a scripted fake agent run the whole loop on a small sample product. It takes its commands from `docs/PROGRAM.md` and fails if one of them is missing, new or broken, so when you change a command there, change mode `loop` in `scripts/test-wt.sh` too. It costs no model calls and does not show how a real agent reads the text. New products get the file. The weekly sync does not copy `.github/`, so in an existing product merge the template sync first (it brings the scripts the check runs), then copy the file once by hand. On a sync PR, GitHub starts the check only after you press **Approve workflows to run**.
 
 A failing check does not block a merge by itself. To make it binding, protect `main` in the repo's GitHub settings (**Settings → Branches** or **Rules**) and require the check named `check`. In a private repo this needs a paid GitHub plan.
 

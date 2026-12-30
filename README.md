@@ -62,7 +62,7 @@ You approve the spec and the plan together, once. Claude then adds a line `Appro
 
 Tell Claude: **"Follow docs/PROGRAM.md."** It picks the next approved task, plans, builds it in a worktree, has the reviewer check the diff, merges through verify (which ticks the task) and repeats. It stops when no approved task is left or after 3 drops in a row, and reports `attempts.tsv`.
 
-Then comes the acceptance run: qa runs every acceptance check of the specs on the real app, on a clean checkout of `main`. A real failure becomes a fix task and is built in the same loop, at most 3 runs. The PR lists every check as pass, fail or not run, so you see what is left to try by hand.
+Then comes the acceptance run: qa runs every acceptance check of the specs on the real app, on a clean checkout of `main`. A check that fails twice becomes a fix task, built in the same loop, with at most 3 runs in all. The PR lists every check as pass, fail or not run, so you see what is left to try by hand.
 
 ### 4. Or run the steps yourself
 

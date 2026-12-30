@@ -930,7 +930,7 @@ Approved: T1 to T4 (2026-12-30)
 - [ ] T1: add two numbers | files: calc.sh, tests/add.sh | verify: `bash tests/add.sh` -> exit 0
 - [ ] T2: (small) say how to call it | files: README.md | verify: `grep -q 'calc.sh add' README.md` -> exit 0
 - [ ] T3: subtract | files: calc.sh, tests/sub.sh | verify: `bash tests/sub.sh` -> exit 0
-- [ ] T4: a license | files: LICENSE | verify: `test -s LICENSE` -> exit 0
+- [ ] T4: (small) a license | files: LICENSE | verify: `test -s LICENSE` -> exit 0
 - [ ] T5: multiply | files: calc.sh | verify: `bash calc.sh mul 2 3` -> exit 0
 EOF
   git add -A

@@ -54,6 +54,8 @@ Ask Claude to use the `spec-writer` skill on your idea. It asks all its open que
 
 Rules for tasks: a task without a pass/fail command is not a task; the skeleton and test harness come first; tasks whose `files:` lists overlap run in sequence, disjoint ones may run in parallel.
 
+A small, low-risk task is marked `(small)` after its id. It skips the tester, qa and the documenter, but not the reviewer, and `wt-done.sh` refuses it if it changes more than 50 lines.
+
 You approve the spec and the plan together, once. Claude then adds a line `Approved: T3 to T9 (<date>)` to `docs/TASKS.md`, and the loop builds only those tasks. A deploy always needs a separate go-ahead.
 
 ### 3. Run the loop
@@ -79,6 +81,7 @@ bash scripts/wt-drop.sh T3    # or: throw the attempt away (worktree and branch,
 - It refuses when you are not on `main`, when `main` or the worktree has uncommitted files, or when the worktree is not on the task's branch.
 - It first merges `main` into the task branch.
 - It refuses when a changed file is not in the task's `files:` list. Entries are exact paths, folders ending in `/`, or globs (`*` also matches `/`).
+- It refuses a task marked `(small)` that changes more than 50 lines (added plus removed) or a binary file.
 - It runs the task's verify command, then the `Test:` command from `CLAUDE.md`, if there is one.
 - Each command has a limit of 30 minutes. Set `VERIFY_TIMEOUT` (seconds) to change it. There is no limit where neither `timeout` nor `gtimeout` is installed (a stock Mac).
 - An unset variable in a command is an error.

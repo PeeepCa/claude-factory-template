@@ -26,7 +26,7 @@ scripts/sync-*.sh      template updates: merge, weekly PR
 
 ## Data flow
 idea -> triage -> researcher -> spec-writer -> plan-tasks (approved) -> wt-new -> tester
--> implementer -> qa -> documenter -> verify -> reviewer -> wt-done -> main -> deployer
+-> implementer -> qa -> documenter -> verify -> reviewer -> wt-done -> main -> acceptance -> deployer
 
 ## Constraints
 - Bash and git only; no other dependencies.
